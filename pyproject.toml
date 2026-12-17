@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "accelvoice"
+version = "1.0.0"
+description = "Official Python SDK for the Accelvoice v1 Realtime & Analysis API"
+readme = "README.md"
+# PEP 639: an SPDX expression and the files, rather than the long-deprecated
+# license table plus a classifier saying the same thing a third time.
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.10"
+dependencies = [
+    "aiohttp>=3.12.14,<4",
+]
+keywords = ["accelvoice", "voice", "realtime", "speech", "audio", "asr", "ai"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+
+[[project.authors]]
+name = "Accelvoice"
+email = "support@accelvoice.io"
+
+[project.urls]
+Homepage = "https://accelvoice.io"
+Documentation = "https://accelvoice.io/docs/python"
+Repository = "https://github.com/accelvoice/accelvoice-python"
+Issues = "https://github.com/accelvoice/accelvoice-python/issues"
+Changelog = "https://github.com/accelvoice/accelvoice-python/blob/main/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+accelvoice = ["py.typed"]

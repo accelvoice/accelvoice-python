@@ -1,0 +1,165 @@
+"""What the v1 API is asked for: session and analysis configuration.
+
+Every field is optional and the server fills the rest in, so a configuration
+says what this code wants and stays quiet about the rest. The bounds noted
+here are the server's; it refuses a value outside them rather than clamping
+it. What comes *back* is in :mod:`accelvoice.events`.
+"""
+from __future__ import annotations
+
+from typing import Literal, TypedDict
+
+
+class DecisionOption(TypedDict):
+    """One answer a question may be given, and the words for it.
+
+    ``id`` is unique within its question.
+    """
+
+    id: str
+    text: str
+
+
+class DecisionQuestion(TypedDict):
+    """One question, asked of the audio on every update.
+
+    The question's wording is its whole specification — there is no tool name
+    and no schema behind it — so the wording is the lever that moves results.
+
+    A question is answered from the audio, not from a transcript of it, so it
+    may be about what was said or about how it was said: the caller's intent,
+    or whether they sound hesitant, hurried or upset.
+
+    ``id`` is unique within the session and does not start with
+    ``__accelvoice``. Between 2 and 26 ``options``.
+    """
+
+    id: str
+    question: str
+    options: list[DecisionOption]
+
+
+class ContextMessage(TypedDict):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class _DecisionsRequired(TypedDict):
+    questions: list[DecisionQuestion]
+
+
+class DecisionsConfig(_DecisionsRequired, total=False):
+    """The questions asked of the audio, and how they are read.
+
+    Off when left out or ``None``. ``questions`` is required: 1 to 10 of
+    them, and 3000 characters between them, counting every question's text
+    and every option's text together.
+
+    ``messages`` is the conversation before this audio, up to 6 of them and
+    2000 characters in all, which is what makes "yes" an answer to something.
+    ``window_ms`` is how far back in the audio a reading looks: 2000-60000,
+    30000 when left out.
+    ``interval_ms`` is how often a reading is reported: 250-1000, 250 when
+    left out, or -1 for each reading as soon as it is made.
+
+    A reading looks back ``window_ms`` whatever turns that covers, so an
+    answer given in one turn can still be read in the next.
+    ``reset_each_turn`` starts every turn's readings with no memory of the
+    audio before it. It needs ``turn_detection``: without it there are no
+    turns to reset on, and the setting is refused.
+    """
+
+    messages: list[ContextMessage]
+    window_ms: int
+    interval_ms: int
+    reset_each_turn: bool
+
+
+class TranscriptionConfig(TypedDict, total=False):
+    """Transcription for the session: off when left out or ``None``, on with ``{}``.
+
+    ``language`` is the caller's, as a two-letter code, when you know it. One of ``ar``, ``de``, ``el``, ``en``, ``es``, ``fr``, ``it``, ``ja``,
+    ``ko``, ``nl``, ``pl``, ``pt``, ``vi``, ``zh``. Leave it out and the
+    transcript follows whichever of them is spoken; the language itself is
+    not reported back.
+
+    ``previews`` reports the transcript as it grows, in
+    ``accelvoice.transcript.updated``.
+    """
+
+    language: str
+    previews: bool
+
+
+class ServerVADConfig(TypedDict, total=False):
+    """Silence closes the turn, whether or not the caller had finished.
+
+    ``silence_duration_ms`` is how much of it: 800-5000, 800 when left out.
+    No end-of-turn reading is reported.
+
+    ``interruption_duration_ms`` is 160-480 in steps of 80: the speech it
+    takes to open a turn while your audio is playing.
+    """
+
+    type: Literal["server_vad"]
+    threshold: float
+    prefix_padding_ms: int
+    silence_duration_ms: int
+    interruption_duration_ms: int
+
+
+class SemanticVADConfig(TypedDict, total=False):
+    """A pause closes the turn only when the caller sounds finished.
+
+    When the caller goes quiet, the end-of-turn reading decides. A pause that
+    does not sound finished is held open: speech that resumes continues the
+    same turn and the same transcript. ``eagerness`` sets how sure the reading
+    must be and how long a pause is held at most: ``high`` closes soonest and
+    holds up to 1.5 s, ``medium`` up to 2.5 s, ``low`` waits for more
+    certainty and holds up to 4 s. ``auto``, the default, is ``medium``.
+
+    ``interruption_duration_ms`` is 160-480 in steps of 80: the speech it
+    takes to open a turn while your audio is playing.
+
+    This is the one mode that reports ``accelvoice.end_of_turn.updated``.
+    """
+
+    type: Literal["semantic_vad"]
+    eagerness: Literal["low", "medium", "high", "auto"]
+    interruption_duration_ms: int
+
+
+class AudioFormatConfig(TypedDict, total=False):
+    """24 kHz mono PCM16 is the only format the realtime interface takes."""
+
+    type: Literal["audio/pcm"]
+    rate: Literal[24000]
+
+
+class RealtimeAudioInputConfig(TypedDict, total=False):
+    """What is done with the audio as it arrives.
+
+    ``transcription`` and ``turn_detection`` are each off when left out or
+    ``None``. With turn detection off nothing is reported about turns: no
+    ``speech_started``/``speech_stopped`` and no end-of-turn reading."""
+
+    format: AudioFormatConfig
+    transcription: TranscriptionConfig | None
+    turn_detection: ServerVADConfig | SemanticVADConfig | None
+
+
+class RealtimeAudioConfig(TypedDict, total=False):
+    input: RealtimeAudioInputConfig
+
+
+class RealtimeSessionConfig(TypedDict, total=False):
+    """A session, as the API takes it: audio in, readings out.
+
+    Three features, each off until it is named: ``audio.input.transcription``,
+    ``audio.input.turn_detection`` and ``decisions``.
+    """
+
+    # Optional: accel1 is the only model, and what a session gets when none is named.
+    model: Literal["accel1"]
+    audio: RealtimeAudioConfig
+    decisions: DecisionsConfig | None

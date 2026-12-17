@@ -1,0 +1,200 @@
+# Accelvoice Python SDK (`accelvoice`)
+
+Documentation: [accelvoice.io/docs/python](https://accelvoice.io/docs/python)
+
+Official Python 3.10+ async SDK for the **Accelvoice v1 realtime API**.
+
+One socket carries a caller's audio in and three things out, while they are
+still speaking: a transcript, the answer to questions you author, and whether
+they have finished their turn.
+
+## Installation
+
+```bash
+pip install accelvoice
+```
+
+Or from a checkout of this repository:
+
+```bash
+pip install .
+```
+
+## Quickstart
+
+Audio goes in as 24 kHz mono PCM16. Readings come back several times a second.
+
+```python
+import asyncio
+from accelvoice import AccelvoiceClient
+
+SESSION = {
+    # Three features, each off until it is named.
+    "audio": {
+        "input": {
+            "format": {"type": "audio/pcm", "rate": 24000},
+            # Add "language": "fr" when you know it. Leave it out for no transcript.
+            "transcription": {},
+            # A pause closes the turn only when the caller sounds finished.
+            # Leave it out and nothing is reported about turns.
+            "turn_detection": {"type": "semantic_vad"},
+        },
+    },
+    "decisions": {
+        "questions": [{
+            "id": "cancel",
+            "question": "Does the caller want to cancel?",
+            "options": [{"id": "yes", "text": "Yes"}, {"id": "no", "text": "No"}],
+        }],
+    },
+}
+
+async def main():
+    # Reads ACCELVOICE_API_KEY from the environment by default
+    async with AccelvoiceClient() as client:
+        async with client.connect_realtime(session=SESSION) as conn:
+            await conn.send_pcm16(pcm_24khz_bytes, chunk_ms=100, pace=True)
+            await conn.finish_session()
+
+            async for event in conn.events():
+                if event["type"] == "accelvoice.decision.updated" and event["status"] == "ready":
+                    for result in event["results"]:
+                        best = max(result["options"], key=lambda option: option["probability"])
+                        print(f"{result['id']}: {best['id']} ({best['probability']:.2f})")
+                elif event["type"] == "accelvoice.end_of_turn.updated" and event["status"] == "eot":
+                    print("the caller has finished")
+                elif event["type"] == "conversation.item.input_audio_transcription.completed":
+                    print("transcript:", event["transcript"])
+
+asyncio.run(main())
+```
+
+Resample before you send. Headerless PCM carries no rate, so the SDK cannot
+check it: audio at another rate is heard at the wrong pitch *and* paced as
+though it were 24 kHz, so a 16 kHz buffer streams 1.5x fast and every
+reading lands at the wrong point in the sentence.
+
+Every event shape is in [`accelvoice/events.py`](./src/accelvoice/events.py),
+and everything a session can ask for in
+[`accelvoice/types.py`](./src/accelvoice/types.py).
+
+## Questions
+
+A question is answered from the audio, not from a transcript of it. So it can
+be about **what** was said — what the caller wants — or about **how** it was
+said: whether they sound hesitant, hurried or upset. The wording of the
+question and of its options is the whole specification.
+
+Limits the API enforces:
+
+| | |
+| --- | --- |
+| Questions on a session | up to 10 |
+| Question and option text | 3000 characters in all, across every question on the session |
+| Options on a question | 2 to 26 |
+| Ids | a question's `id` is unique in the session, an option's within its question; none starts with `__accelvoice` |
+| `decisions.window_ms` | 2000 to 60000, 30000 by default |
+| `decisions.messages` | up to 6, and 2000 characters in all |
+| `decisions.interval_ms` | 250 to 1000, 250 by default, or -1 for each reading as soon as it is made |
+| `decisions.reset_each_turn` | `true` or `false`; needs `turn_detection` |
+| `turn_detection.silence_duration_ms` (`server_vad`) | 800 to 5000, 800 by default |
+| `turn_detection.interruption_duration_ms` | 160 to 480, in steps of 80 |
+| One audio frame | at most 2000 ms |
+
+A value outside a limit is refused, not clamped. A session is configured
+before its first audio: an update after that is refused with
+`session_already_started`.
+
+## Turns
+
+`turn_detection` is the one place that decides what closes a turn:
+
+- Left out, or `None` — off. The transcript and decisions you asked for still stream, but
+  nothing is reported about turns: no `speech_started` / `speech_stopped`
+  and no end-of-turn reading.
+- `{"type": "server_vad"}` — silence closes the turn, finished or not.
+  `silence_duration_ms` is how much: 800 to 5000, 800 by default.
+- `{"type": "semantic_vad"}` — a pause closes the turn only when the caller
+  sounds finished. A pause in mid-thought is held open, and speech that
+  resumes continues the same turn and the same transcript.
+  `accelvoice.end_of_turn.updated` reports the reading (`eot` or `hold`).
+  `eagerness` sets how quickly a pause closes: `high` holds a pause up to
+  1.5 s, `medium` 2.5 s, `low` 4 s and needs more certainty; `auto`, the
+  default, is `medium`.
+
+The end-of-turn reading, and `features.end_of_turn` in
+`accelvoice.session.finished`, come only with `semantic_vad`.
+
+A decision reads the last `decisions.window_ms` of audio, whatever turns that
+covers, so an answer given in one turn can still be read in the next. Set
+`decisions.reset_each_turn` and every turn's readings start with no memory of
+the audio before it. It needs `turn_detection` to know where a turn starts.
+
+## Barge-in
+
+If your application plays audio to the caller, say when:
+
+```python
+await conn.set_playback(True)    # your reply starts
+await conn.set_playback(False)   # it ends
+```
+
+While audio is playing, a turn opens only after `turn_detection.interruption_duration_ms`
+(320 by default) of sustained speech, so a cough does not interrupt the
+reply. A burst that falls short arrives as `accelvoice.interruption.rejected`.
+
+## Two ways to hold a connection
+
+```python
+# A script: the block closes it.
+async with client.connect_realtime(session=SESSION) as conn:
+    ...
+
+# A service that holds it open for its whole life: close it yourself.
+conn = await client.connect_realtime(session=SESSION)
+```
+
+## Errors and timeouts
+
+A connection the API refuses raises `APIError`, which carries the `code`, the
+`request_id` to quote when asking about it, and `retryable` — whether trying
+again can work at all. Any wait that runs out raises the built-in
+`TimeoutError`.
+
+```python
+from accelvoice import APIError
+
+try:
+    conn = await client.connect_realtime(session=SESSION)
+except APIError as failed:
+    if failed.retryable:
+        await asyncio.sleep(failed.retry_after or 1)
+    else:
+        raise
+```
+
+An `error` event on the socket is not fatal — one refused event reports there
+and the session carries on. Its `error.code` says what kind of thing was
+wrong (`unknown_field`, `out_of_range`, `too_many_items`, `duplicate_id`, …)
+and `error.param` says where. Pass `events(raise_on_error=True)` for code
+that would rather stop.
+
+**Keep your API key on your server.** It is an account credential; do not
+ship it in a browser or a mobile app.
+
+## Examples
+
+Runnable scripts are in [`examples/`](examples/). `realtime_analysis.py` streams
+a 24 kHz mono PCM16 WAV file to `/v1/realtime` and prints what comes back.
+They are in this repository only, and are not part of the installed package.
+
+## Running Tests
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+```
+
+## License
+
+Apache-2.0. This licence covers this client library; use of the Accelvoice API
+itself is governed by the [Accelvoice terms of service](https://accelvoice.io).
