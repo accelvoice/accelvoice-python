@@ -24,9 +24,34 @@ def make_mock_v1_app() -> web.Application:
     }
     app["state"] = state
 
+    # Keys that stand for an account in a given state, refused the way the
+    # API refuses a socket handshake: no body reaches the client, only these
+    # headers, so they are all the SDK has to go on.
+    refusals = {
+        "Bearer av_live_spent": (429, {
+            "X-Accelvoice-Error-Code": "quota_exceeded",
+            "X-Accelvoice-Error-Message": "Your audio credits are used up. Add credits at https://console.accelvoice.io/billing.",
+            "X-Request-ID": "req_spent"}),
+        "Bearer av_live_busy": (429, {
+            "X-Accelvoice-Error-Code": "rate_limit",
+            "X-Accelvoice-Error-Message": "Too many sessions started this minute.",
+            "X-Request-ID": "req_busy", "Retry-After": "7"}),
+        "Bearer av_live_full": (429, {
+            "X-Accelvoice-Error-Code": "concurrency_limit",
+            "X-Accelvoice-Error-Message": "Too many sessions are open at once.",
+            "X-Request-ID": "req_full"}),
+    }
+
     def require_auth(request: web.Request) -> None:
         state["last_headers"] = dict(request.headers)
-        if request.headers.get("Authorization") != "Bearer av_live_test":
+        auth = request.headers.get("Authorization", "")
+        if auth in refusals:
+            status, headers = refusals[auth]
+            assert status == 429
+            raise web.HTTPTooManyRequests(headers=headers)
+        if auth in ("Bearer av_live_idle", "Bearer av_live_cut"):
+            return
+        if auth != "Bearer av_live_test":
             raise web.HTTPUnauthorized(
                 text=json.dumps({
                     "error": {
@@ -37,7 +62,8 @@ def make_mock_v1_app() -> web.Application:
                     }
                 }),
                 content_type="application/json",
-                headers={"X-Request-ID": "req_auth_fail", "X-Accelvoice-Error-Code": "unauthorized"},
+                headers={"X-Request-ID": "req_auth_fail", "X-Accelvoice-Error-Code": "unauthorized",
+                         "X-Accelvoice-Error-Message": "Invalid API key"},
             )
 
     async def realtime_ws(request: web.Request) -> web.WebSocketResponse:
@@ -60,6 +86,19 @@ def make_mock_v1_app() -> web.Application:
             kind = ev["type"]
             if kind == "session.update":
                 await ws.send_json({"type": "session.updated", "session": ev["session"]})
+                auth = request.headers.get("Authorization")
+                if auth == "Bearer av_live_idle":
+                    # How the API ends a session it will not keep open: the
+                    # error first, then a close code of 4000 + the status.
+                    await ws.send_json({"type": "error", "event_id": "evt_1", "error": {
+                        "code": "input_idle_timeout", "status": 408, "retryable": False,
+                        "message": "No audio arrived for 30 seconds, so the session was closed.",
+                        "request_id": "req_idle"}})
+                    await ws.close(code=4408)
+                    break
+                if auth == "Bearer av_live_cut":
+                    await ws.close(code=4408)
+                    break
             elif kind == "input_audio_buffer.append":
                 pcm = base64.b64decode(ev["audio"])
                 await ws.send_json({"type": "accelvoice.decision.updated", "status": "ready", "bytes": len(pcm)})
@@ -90,7 +129,58 @@ class AccelvoicePythonSDKTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(ctx.exception.status, 401)
             self.assertEqual(ctx.exception.code, "unauthorized")
             self.assertEqual(ctx.exception.request_id, "req_auth_fail")
-            self.assertEqual(str(ctx.exception), "Connection refused: HTTP 401, unauthorized")
+            self.assertEqual(str(ctx.exception), "unauthorized: Invalid API key (request req_auth_fail)")
+
+    async def test_a_refused_handshake_says_what_the_api_said(self) -> None:
+        async with AccelvoiceClient("av_live_spent", base_url=self.base_url) as client:
+            with self.assertRaises(APIError) as ctx:
+                await client.connect_realtime(session=SESSION)
+            spent = ctx.exception
+            self.assertEqual(str(spent), "quota_exceeded: Your audio credits are used up. Add credits at "
+                             "https://console.accelvoice.io/billing. (request req_spent)")
+            self.assertEqual(spent.message, "Your audio credits are used up. Add credits at "
+                             "https://console.accelvoice.io/billing.")
+            self.assertEqual((spent.status, spent.code, spent.request_id), (429, "quota_exceeded", "req_spent"))
+            self.assertFalse(spent.retryable)
+            self.assertIsNone(spent.retry_after)
+
+    async def test_a_rate_limit_is_retryable_after_the_seconds_the_api_gave(self) -> None:
+        async with AccelvoiceClient("av_live_busy", base_url=self.base_url) as client:
+            with self.assertRaises(APIError) as ctx:
+                await client.connect_realtime(session=SESSION)
+            self.assertEqual(ctx.exception.code, "rate_limit")
+            self.assertTrue(ctx.exception.retryable)
+            self.assertEqual(ctx.exception.retry_after, 7.0)
+
+    async def test_too_many_open_sessions_is_not_retryable(self) -> None:
+        async with AccelvoiceClient("av_live_full", base_url=self.base_url) as client:
+            with self.assertRaises(APIError) as ctx:
+                await client.connect_realtime(session=SESSION)
+            self.assertEqual(ctx.exception.code, "concurrency_limit")
+            self.assertFalse(ctx.exception.retryable)
+
+    async def test_a_session_the_api_ends_raises_its_error_after_the_event(self) -> None:
+        async with AccelvoiceClient("av_live_idle", base_url=self.base_url) as client:
+            async with client.connect_realtime(session=SESSION) as conn:
+                seen = []
+                with self.assertRaises(APIError) as ctx:
+                    async for event in conn.events():
+                        seen.append(event["type"])
+                # The error event is still read like any other, then the close raises.
+                self.assertEqual(seen, ["error"])
+                ended = ctx.exception
+                self.assertEqual((ended.code, ended.status, ended.close_code), ("input_idle_timeout", 408, 4408))
+                self.assertFalse(ended.retryable)
+                self.assertEqual(ended.request_id, "req_idle")
+                self.assertTrue(conn.closed)
+
+    async def test_a_close_code_alone_still_raises(self) -> None:
+        async with AccelvoiceClient("av_live_cut", base_url=self.base_url) as client:
+            async with client.connect_realtime(session=SESSION) as conn:
+                with self.assertRaises(APIError) as ctx:
+                    await conn.recv(timeout_s=5)
+                self.assertEqual((ctx.exception.status, ctx.exception.close_code), (408, 4408))
+                self.assertFalse(ctx.exception.retryable)
 
     async def test_a_refused_connection_does_not_carry_the_key(self) -> None:
         import traceback

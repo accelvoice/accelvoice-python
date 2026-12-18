@@ -179,6 +179,16 @@ wrong (`unknown_field`, `out_of_range`, `too_many_items`, `duplicate_id`, …)
 and `error.param` says where. Pass `events(raise_on_error=True)` for code
 that would rather stop.
 
+A session the API ends itself — `session_duration_exceeded` when it reached
+its maximum length, `input_idle_timeout` when no audio came for too long,
+or an account limit — sends its `error` event and closes the socket;
+`events()` then raises `APIError` with `close_code` set (4408 for those two).
+Nothing reconnects for you.
+
+`retryable` is true only for `rate_limit`, `capacity_exceeded` and
+`service_unavailable`. A spent allowance (`quota_exceeded`) or too many open
+sessions (`concurrency_limit`) needs something other than waiting.
+
 **Keep your API key on your server.** It is an account credential; do not
 ship it in a browser or a mobile app.
 

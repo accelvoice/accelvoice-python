@@ -211,6 +211,11 @@ class ErrorEvent(_ErrorEventTag, total=False):
     ``input_audio_buffer_commit_empty`` and the rest. ``error.param`` says
     where, and ``error.message`` is for a person.
 
+    Some end the session: ``session_duration_exceeded`` (the session reached
+    its maximum length) and ``input_idle_timeout`` (no audio for too long)
+    arrive with status 408 and the socket then closes with 4408; an account
+    limit closes it with 4000 plus its status. ``events()`` raises after them.
+
     It is about something the client sent, and it is not fatal: the socket
     goes on. A decision the model could not compute is not reported here; it
     is skipped, and the next reading arrives as usual. ``events(raise_on_error=True)`` turns it into an

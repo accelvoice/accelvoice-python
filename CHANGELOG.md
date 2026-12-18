@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.1.0
+
+### Changed
+
+- A session the API ends itself now raises. When the API closes an open
+  session — it reached its maximum length (`session_duration_exceeded`), no
+  audio arrived for too long (`input_idle_timeout`), or an account limit was
+  reached — `events()` yields its `error` event and then raises `APIError`,
+  with `close_code` set (4408 for the first two). Before, the stream ended
+  quietly. Nothing reconnects for you.
+- `retryable` is true only for `rate_limit`, `capacity_exceeded` and
+  `service_unavailable`. `concurrency_limit` is no longer retryable: too many
+  sessions open at once is cured by closing one, not by waiting. When the API
+  says whether to retry, its answer is used.
+- `str(error)` reads `"<code>: <message> (request <request_id>)"`, and a
+  refused connection carries the API's own message and request id.
+
+### Added
+
+- `APIError.message`, the API's own words, and `APIError.close_code`.
+
 ## 1.0.0
 
 First published release.

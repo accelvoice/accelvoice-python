@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, AsyncIterator, Literal
 
 import aiohttp
 
-from .errors import APIError
+from .errors import APIError, closed_error
 from .events import RealtimeServerEvent
 from .types import RealtimeSessionConfig
 
@@ -54,6 +54,7 @@ class RealtimeConnection:
         self._heartbeat = heartbeat
         self._handshake_timeout_s = handshake_timeout_s
         self._ws: aiohttp.ClientWebSocketResponse | None = None
+        self._last_error: dict[str, Any] | None = None
         self.session_created: RealtimeServerEvent | None = None
         self.session_updated: RealtimeServerEvent | None = None
         self.session_id: str | None = None
@@ -258,8 +259,17 @@ class RealtimeConnection:
             # every timeout this SDK raises.
             raise TimeoutError(f"No realtime event within {timeout_s} s") from exc
         if msg.type == aiohttp.WSMsgType.TEXT:
-            return json.loads(msg.data)
+            event = json.loads(msg.data)
+            if event.get("type") == "error" and isinstance(event.get("error"), dict):
+                self._last_error = event["error"]
+            return event
         if msg.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSING, aiohttp.WSMsgType.CLOSED):
+            # 4400-4599: the API ended the session on purpose — an account
+            # limit, a session too long or an idle socket. That is an error
+            # the caller must see, not the end of a stream.
+            code = self._ws.close_code
+            if code is not None and 4400 <= code < 4600:
+                raise closed_error(code, self._last_error)
             return None
         if msg.type == aiohttp.WSMsgType.ERROR:
             raise ConnectionError("Realtime WebSocket error") from self._ws.exception()
@@ -281,6 +291,12 @@ class RealtimeConnection:
         session carries on. Pass ``raise_on_error=True`` to get an
         :class:`~accelvoice.APIError` instead, for code that would rather stop
         than read past a failure.
+
+        When the API ends the session itself — an account limit, the session's
+        maximum length (``session_duration_exceeded``) or no audio for too long
+        (``input_idle_timeout``) — its ``error`` event is yielded, and then an
+        :class:`~accelvoice.APIError` is raised with ``close_code`` set.
+        Nothing reconnects: a new session is the caller's decision.
         """
         while True:
             event = await self.recv(timeout_s=timeout_s)

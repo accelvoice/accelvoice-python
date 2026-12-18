@@ -50,8 +50,18 @@ class ContractTest(unittest.TestCase):
         # What the API itself said wins over anything inferred from the status.
         told = api_error(429, HeadersStub(), {"error": {"code": "concurrency_limit", "message": "slow down"}})
         self.assertEqual(told.code, "concurrency_limit")
-        self.assertEqual(str(told), "slow down")
-        self.assertTrue(told.retryable)
+        self.assertEqual(str(told), "concurrency_limit: slow down")
+        self.assertFalse(told.retryable)
+
+        # Exactly three codes are worth retrying; every other is not.
+        for code in ("rate_limit", "capacity_exceeded", "service_unavailable"):
+            self.assertTrue(APIError({"code": code}).retryable, code)
+        for code in ("quota_exceeded", "concurrency_limit", "entitlement_expired", "account_suspended",
+                     "session_duration_exceeded", "input_idle_timeout", "lease_expired", "unauthorized"):
+            self.assertFalse(APIError({"code": code}).retryable, code)
+        # The server's own word on it wins, either way.
+        self.assertFalse(APIError({"code": "rate_limit", "retryable": False}).retryable)
+        self.assertTrue(APIError({"code": "something_new", "retryable": True}).retryable)
 
         # A handshake that was refused without a code of its own says so.
         self.assertEqual(
