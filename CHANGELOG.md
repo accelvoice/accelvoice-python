@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The decisions change during a call: `update_session({"decisions": ...})`
+  after the first audio sends new questions, the conversation as it now
+  stands, or both. A change sent within a second of the last waits for its
+  turn. `RealtimeSessionUpdate` and `DecisionsUpdate` type it.
+- `APIError.session_ended` says the API ended an open session the way
+  sessions end, so the call can go on in a new one.
+
 ## 1.1.0
 
 ### Changed

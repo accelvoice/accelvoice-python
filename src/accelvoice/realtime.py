@@ -11,7 +11,7 @@ import aiohttp
 
 from .errors import APIError, closed_error
 from .events import RealtimeServerEvent
-from .types import RealtimeSessionConfig
+from .types import RealtimeSessionConfig, RealtimeSessionUpdate
 
 if TYPE_CHECKING:
     from .client import AccelvoiceClient
@@ -24,6 +24,8 @@ if TYPE_CHECKING:
 PCM_SAMPLE_RATE: Literal[24000] = 24_000
 PCM_BYTES_PER_SECOND = 48_000
 MAX_APPEND_PCM_BYTES = 96_000
+# An open session takes at most one change of its decisions a second.
+DECISIONS_UPDATE_INTERVAL_S = 1.0
 
 
 def _event_error(event: RealtimeServerEvent) -> APIError:
@@ -58,6 +60,9 @@ class RealtimeConnection:
         self.session_created: RealtimeServerEvent | None = None
         self.session_updated: RealtimeServerEvent | None = None
         self.session_id: str | None = None
+        self._started = False
+        self._decisions_sent_at: float | None = None
+        self._decisions_lock = asyncio.Lock()
 
     @property
     def ws(self) -> aiohttp.ClientWebSocketResponse:
@@ -143,20 +148,34 @@ class RealtimeConnection:
 
     async def update_session(
         self,
-        session: RealtimeSessionConfig | dict[str, Any],
+        session: RealtimeSessionConfig | RealtimeSessionUpdate,
         *,
         event_id: str | None = None,
     ) -> None:
-        """Configure the session. Only before the first audio is sent.
+        """Configure the session, or change its decisions once it has started.
 
-        A session is configured once and then heard: an update after audio
-        has been appended is refused with ``session_already_started``. To
-        change the questions for the next caller, open a new session.
+        Before the first audio, anything may be set. After it, only
+        ``decisions.questions`` and ``decisions.messages`` may change; any
+        other field is refused with ``session_already_started``.
+
+        The API takes at most one change of the decisions a second, so a
+        second one sent sooner waits here for its turn rather than being
+        refused. The ``session.updated`` that follows echoes what was applied.
         """
         payload: dict[str, Any] = {"type": "session.update", "session": session}
         if event_id is not None:
             payload["event_id"] = event_id
-        await self.send_event(payload)
+        if not session.get("decisions"):
+            await self.send_event(payload)
+            return
+        async with self._decisions_lock:
+            loop = asyncio.get_running_loop()
+            if self._started and self._decisions_sent_at is not None:
+                wait = self._decisions_sent_at + DECISIONS_UPDATE_INTERVAL_S - loop.time()
+                if wait > 0:
+                    await asyncio.sleep(wait)
+            await self.send_event(payload)
+            self._decisions_sent_at = loop.time()
 
     async def append_audio(self, audio: bytes | str, *, event_id: str | None = None) -> None:
         """Append a single 24 kHz mono PCM16 frame (raw bytes or base64 string)."""
@@ -177,6 +196,7 @@ class RealtimeConnection:
         if event_id is not None:
             payload["event_id"] = event_id
         await self.send_event(payload)
+        self._started = True
 
     async def send_pcm16(
         self,

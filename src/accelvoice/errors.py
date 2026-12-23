@@ -17,6 +17,8 @@ _CODE_BY_STATUS = {
 # why the status decides nothing. The server says so itself in `retryable`
 # when it sends a body; this list is for a refusal that carried only a code.
 _RETRYABLE_CODES = ("rate_limit", "capacity_exceeded", "service_unavailable")
+# The codes an open session ends with when nothing went wrong but time.
+SESSION_ENDED_CODES = frozenset({"session_duration_exceeded", "input_idle_timeout", "session_closed"})
 
 # What a server-ended socket's close code says, when no `error` event came
 # before it: the 44xx close codes are the HTTP status plus 4000.
@@ -57,6 +59,16 @@ class APIError(RuntimeError):
         self.retryable: bool = told if isinstance(told, bool) else self.code in _RETRYABLE_CODES
         said = f"{self.code}: {self.message}" if self.code else self.message
         super().__init__(f"{said} (request {self.request_id})" if self.request_id else said)
+
+    @property
+    def session_ended(self) -> bool:
+        """Whether the API ended an open session the way sessions end.
+
+        It ran its full length, heard no audio for too long, or was closed
+        with no reason given. The call it served may well go on, in a new
+        session; nothing went wrong that waiting or retrying would change.
+        """
+        return self.close_code is not None and self.code in SESSION_ENDED_CODES
 
     def __repr__(self) -> str:
         return (

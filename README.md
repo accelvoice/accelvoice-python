@@ -101,9 +101,28 @@ Limits the API enforces:
 | `turn_detection.interruption_duration_ms` | 160 to 480, in steps of 80 |
 | One audio frame | at most 2000 ms |
 
-A value outside a limit is refused, not clamped. A session is configured
-before its first audio: an update after that is refused with
-`session_already_started`.
+A value outside a limit is refused, not clamped.
+
+### During the call
+
+After the first audio, only the decisions change: new questions, the
+conversation as it now stands, or both, in one `update_session`. The list of
+messages you send replaces the last one, so send the whole conversation each
+time, its last six turns at most. Nothing of the conversation is sent unless
+you send it.
+
+```python
+await conn.update_session({"decisions": {
+    "questions": questions,
+    "messages": [
+        {"role": "assistant", "content": "Would you like to cancel?"},
+        {"role": "user", "content": "Yes"},
+    ],
+}})
+```
+
+The API takes one such change a second; a second call sooner waits for its
+turn. Any other field is refused with `session_already_started`.
 
 ## Turns
 

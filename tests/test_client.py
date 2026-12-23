@@ -1,10 +1,12 @@
 """Unit and wire-protocol tests for the Accelvoice v1 Python SDK."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import inspect
 import json
 import unittest
+from unittest import mock
 
 import aiohttp
 from aiohttp import web
@@ -219,6 +221,39 @@ class AccelvoicePythonSDKTests(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(seen[0]["bytes"], 4800)
                 self.assertEqual(seen[1]["request_event_id"], "fin_1")
+
+    async def test_decisions_change_mid_session_at_most_once_a_second(self) -> None:
+        """A second change inside the second waits for it, rather than being refused."""
+        question = {"id": "q", "question": "Is it?", "options": [{"id": "y", "text": "Yes"}]}
+        async with AccelvoiceClient("av_live_test", base_url=self.base_url) as client:
+            async with client.connect_realtime(session=SESSION) as conn:
+                loop = asyncio.get_running_loop()
+                # Before the first audio nothing is held back.
+                started = loop.time()
+                await conn.update_session({"decisions": {"questions": [question]}})
+                await conn.update_session({"decisions": {"questions": [question]}})
+                self.assertLess(loop.time() - started, 0.5)
+
+                await conn.append_audio(b"\x00\x00" * 240)
+                with mock.patch("accelvoice.realtime.DECISIONS_UPDATE_INTERVAL_S", 0.3):
+                    started = loop.time()
+                    await conn.update_session({"decisions": {"messages": [{"role": "user", "content": "hi"}]}})
+                    await conn.update_session({"decisions": {"questions": [question]}})
+                    await conn.update_session({"decisions": {"questions": [question]}})
+                    self.assertGreaterEqual(loop.time() - started, 0.55)
+                await asyncio.sleep(0.1)  # for the server to have read the last one
+                sent = [ev["session"] for ev in self.app["state"]["ws_received"] if ev["type"] == "session.update"]
+                self.assertEqual(len(sent), 6)
+
+    async def test_a_session_ended_by_time_says_so(self) -> None:
+        async with AccelvoiceClient("av_live_idle", base_url=self.base_url) as client:
+            async with client.connect_realtime(session=SESSION) as conn:
+                with self.assertRaises(APIError) as ctx:
+                    async for _ in conn.events():
+                        pass
+        self.assertTrue(ctx.exception.session_ended)
+        self.assertFalse(APIError({"code": "input_idle_timeout"}).session_ended, "no session was open")
+        self.assertFalse(APIError({"code": "quota_exceeded"}, close_code=4429).session_ended)
 
     async def test_a_connection_can_be_awaited_and_closed_by_its_owner(self) -> None:
         """A service holding the connection for its lifetime has no block to be in."""

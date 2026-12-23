@@ -55,8 +55,9 @@ class DecisionsConfig(_DecisionsRequired, total=False):
     them, and 3000 characters between them, counting every question's text
     and every option's text together.
 
-    ``messages`` is the conversation before this audio, up to 6 of them and
-    2000 characters in all, which is what makes "yes" an answer to something.
+    ``messages`` is the conversation so far, up to 6 of them and 2000
+    characters in all, which is what makes "yes" an answer to something. It is
+    read exactly as given: each list sent replaces the last.
     ``window_ms`` is how far back in the audio a reading looks: 2000-60000,
     30000 when left out.
     ``interval_ms`` is how often a reading is reported: 250-1000, 250 when
@@ -73,6 +74,21 @@ class DecisionsConfig(_DecisionsRequired, total=False):
     window_ms: int
     interval_ms: int
     reset_each_turn: bool
+
+
+class DecisionsUpdate(TypedDict, total=False):
+    """What an open session takes after its first audio: new questions, the
+    conversation as it now stands, or both. Whichever is left out stays as it was.
+    """
+
+    questions: list[DecisionQuestion]
+    messages: list[ContextMessage]
+
+
+class RealtimeSessionUpdate(TypedDict):
+    """A ``session.update`` sent after the first audio. Only ``decisions`` may change."""
+
+    decisions: DecisionsUpdate
 
 
 class TranscriptionConfig(TypedDict, total=False):
