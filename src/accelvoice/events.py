@@ -113,8 +113,7 @@ class TranscriptUpdated(_TranscriptUpdatedTag, total=False):
 
     ``language`` is the two-letter code the text was transcribed in: the one
     set in ``transcription.language``, or the one detected, which can change
-    as the caller goes on. ``language_confidence`` is how sure the API is of
-    it, 0 to 1; 1 when it was set.
+    as the caller goes on.
     """
 
     status: Literal["provisional", "completed", "failed"]
@@ -125,7 +124,6 @@ class TranscriptUpdated(_TranscriptUpdatedTag, total=False):
     item_id: str
     window: AudioWindow
     language: str
-    language_confidence: float
     event_id: str
 
 
@@ -183,15 +181,12 @@ class TranscriptionCompleted(_TranscriptionCompletedTag, total=False):
 
     ``language`` is the two-letter code the turn was transcribed in: the one
     set in ``transcription.language``, or the one detected.
-    ``language_confidence`` is how sure the API is of it, 0 to 1; 1 when it
-    was set.
     """
 
     transcript: str
     item_id: str
     content_index: int
     language: str
-    language_confidence: float
     event_id: str
 
 

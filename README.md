@@ -81,8 +81,7 @@ at the wrong point in the sentence. `conn.sample_rate` is the rate
 
 Each transcript event — `accelvoice.transcript.updated` and
 `conversation.item.input_audio_transcription.completed` — carries
-`language`, the two-letter code it was transcribed in, and
-`language_confidence`, from 0 to 1. With `transcription.language` set to a
+`language`, the two-letter code it was transcribed in. With `transcription.language` set to a
 language, that is the language you set. Set to `"auto"`, or left out, it is
 the one detected, which can change as the caller goes on. The language in
 force is echoed in `session.updated` as `transcription.language`: the two

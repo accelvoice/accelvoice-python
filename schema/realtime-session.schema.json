@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://api.accelvoice.io/schemas/realtime-session.json",
   "title": "Accelvoice realtime session",
-  "description": "The one definition of what /v1/realtime accepts and sends. The gateway's contract takes its fields, ranges and visibility from here; tests hold the site docs and both SDKs to it. A field marked x-internal is accepted only from a superadmin; anyone else is told unknown_field, as for a field that does not exist.",
+  "description": "The one definition of what /v1/realtime accepts and sends. The gateway's contract takes its fields, ranges and visibility from here; tests hold the site docs and both SDKs to it. A field marked x-internal is accepted only from a superadmin; anyone else is told unknown_field, as for a field that does not exist. A server-event field in x-internal-server-fields is sent only to a superadmin.",
   "type": "object",
   "$defs": {
     "session": {
@@ -383,6 +383,9 @@
       "event_id"
     ]
   },
+  "x-internal-server-fields": [
+    "language_confidence"
+  ],
   "x-server-events": {
     "session.created": [
       "type",

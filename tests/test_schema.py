@@ -145,6 +145,7 @@ class SchemaTest(unittest.TestCase):
         """A field only a superadmin may send is not in the types or the docs."""
         internal_fields = {field for definition in DEFS.values()
                            for field, node in definition.get("properties", {}).items() if node.get("x-internal")}
+        internal_fields |= set(SCHEMA.get("x-internal-server-fields", []))
         self.assertTrue(internal_fields, "the schema marks some fields internal")
         sources = {path.name: path.read_text() for path in (ROOT / "src" / "accelvoice").glob("*.py")}
         sources["README.md"] = README
@@ -158,9 +159,10 @@ class SchemaTest(unittest.TestCase):
             for tag in literals(get_type_hints(shape)["type"]):
                 by_type[tag] = shape
         self.assertEqual(set(by_type), set(SCHEMA["x-server-events"]))
+        internal = set(SCHEMA.get("x-internal-server-fields", []))
         for event, fields in SCHEMA["x-server-events"].items():
             with self.subTest(event=event):
-                self.assertEqual(set(get_type_hints(by_type[event])), set(fields))
+                self.assertEqual(set(get_type_hints(by_type[event])), set(fields) - internal)
 
     def test_every_client_event_the_sdk_sends_is_one_the_api_takes(self):
         source = inspect.getsource(RealtimeConnection)
