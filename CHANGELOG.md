@@ -15,6 +15,12 @@
   default. A frame still carries at most 96,000 bytes.
 - `APIError.session_ended` says the API ended an open session the way
   sessions end, so the call can go on in a new one.
+- Transcript events declare `language` and `language_confidence`: the
+  language each transcript was transcribed in, set or detected.
+
+### Changed
+
+- Hebrew and Russian are among the transcription languages listed.
 
 ## 1.1.0
 

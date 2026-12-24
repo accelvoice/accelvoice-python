@@ -108,6 +108,11 @@ class TranscriptUpdated(_TranscriptUpdatedTag, total=False):
 
     ``status`` is ``provisional`` until ``final`` is true. Opt in with
     ``audio.input.transcription.previews``.
+
+    ``language`` is the two-letter code the text was transcribed in: the one
+    set in ``transcription.language``, or the one detected, which can change
+    as the caller goes on. ``language_confidence`` is how sure the API is of
+    it, 0 to 1; 1 when it was set.
     """
 
     status: Literal["provisional", "completed", "failed"]
@@ -117,6 +122,8 @@ class TranscriptUpdated(_TranscriptUpdatedTag, total=False):
     segment_id: str
     item_id: str
     window: AudioWindow
+    language: str
+    language_confidence: float
 
 
 class AnalysisFeatures(TypedDict, total=False):
@@ -167,11 +174,19 @@ class _TranscriptionCompletedTag(TypedDict):
 
 
 class TranscriptionCompleted(_TranscriptionCompletedTag, total=False):
-    """``conversation.item.input_audio_transcription.completed`` — the turn's text."""
+    """``conversation.item.input_audio_transcription.completed`` — the turn's text.
+
+    ``language`` is the two-letter code the turn was transcribed in: the one
+    set in ``transcription.language``, or the one detected.
+    ``language_confidence`` is how sure the API is of it, 0 to 1; 1 when it
+    was set.
+    """
 
     transcript: str
     item_id: str
     content_index: int
+    language: str
+    language_confidence: float
 
 
 class _SessionCreatedTag(TypedDict):

@@ -79,6 +79,13 @@ a 16 kHz buffer in a 24 kHz session streams 1.5x fast and every reading lands
 at the wrong point in the sentence. `conn.sample_rate` is the rate
 `send_pcm16` paces by.
 
+Each transcript event — `accelvoice.transcript.updated` and
+`conversation.item.input_audio_transcription.completed` — carries
+`language`, the two-letter code it was transcribed in, and
+`language_confidence`, from 0 to 1. With `transcription.language` set, that is
+the language you set; left out, it is the one detected, which can change as
+the caller goes on.
+
 Every event shape is in [`accelvoice/events.py`](./src/accelvoice/events.py),
 and everything a session can ask for in
 [`accelvoice/types.py`](./src/accelvoice/types.py).
@@ -207,7 +214,9 @@ A session the API ends itself — `session_duration_exceeded` when it reached
 its maximum length, `input_idle_timeout` when no audio came for too long,
 or an account limit — sends its `error` event and closes the socket;
 `events()` then raises `APIError` with `close_code` set (4408 for those two).
-Nothing reconnects for you.
+Nothing reconnects for you. `session_ended` is true when the session ended the
+way sessions end — by time, by silence, or closed with no reason given — so
+the call can go on in a new session.
 
 `retryable` is true only for `rate_limit`, `capacity_exceeded` and
 `service_unavailable`. A spent allowance (`quota_exceeded`) or too many open

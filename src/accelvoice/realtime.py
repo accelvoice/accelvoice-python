@@ -26,8 +26,11 @@ PCM_SAMPLE_RATES: tuple[SampleRate, ...] = (8_000, 16_000, 24_000)
 PCM_SAMPLE_RATE: Literal[24000] = 24_000
 PCM_BYTES_PER_SECOND = 48_000  # at PCM_SAMPLE_RATE
 MAX_APPEND_PCM_BYTES = 96_000
-# An open session takes at most one change of its decisions a second.
-DECISIONS_UPDATE_INTERVAL_S = 1.0
+# An open session takes at most one change of its decisions a second,
+# measured as the changes arrive. Two sent exactly a second apart can arrive
+# closer than that when the first was held up on the way, and the second is
+# then refused, so they are sent further apart than the API asks.
+DECISIONS_UPDATE_INTERVAL_S = 1.25
 
 
 def _event_error(event: RealtimeServerEvent) -> APIError:

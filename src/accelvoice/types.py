@@ -94,10 +94,11 @@ class RealtimeSessionUpdate(TypedDict):
 class TranscriptionConfig(TypedDict, total=False):
     """Transcription for the session: off when left out or ``None``, on with ``{}``.
 
-    ``language`` is the caller's, as a two-letter code, when you know it. One of ``ar``, ``de``, ``el``, ``en``, ``es``, ``fr``, ``it``, ``ja``,
-    ``ko``, ``nl``, ``pl``, ``pt``, ``vi``, ``zh``. Leave it out and the
-    transcript follows whichever of them is spoken; the language itself is
-    not reported back.
+    ``language`` is the caller's, as a two-letter code, when you know it. One
+    of ``ar``, ``de``, ``el``, ``en``, ``es``, ``fr``, ``he``, ``it``, ``ja``,
+    ``ko``, ``nl``, ``pl``, ``pt``, ``ru``, ``vi``, ``zh``. Leave it out and
+    the transcript follows whichever of them is spoken. Either way, each
+    transcript event names the language it was transcribed in.
 
     ``previews`` reports the transcript as it grows, in
     ``accelvoice.transcript.updated``.
