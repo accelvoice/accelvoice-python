@@ -145,11 +145,18 @@ class SemanticVADConfig(TypedDict, total=False):
     interruption_duration_ms: int
 
 
+SampleRate = Literal[8000, 16000, 24000]
+
+
 class AudioFormatConfig(TypedDict, total=False):
-    """24 kHz mono PCM16 is the only format the realtime interface takes."""
+    """Mono PCM16 at 8, 16 or 24 kHz; 24 kHz when left out.
+
+    Send audio at the rate it was captured at rather than resampling it
+    first: telephone audio is 8 kHz, and sent as it is it costs a third of
+    the bandwidth and loses nothing."""
 
     type: Literal["audio/pcm"]
-    rate: Literal[24000]
+    rate: SampleRate
 
 
 class RealtimeAudioInputConfig(TypedDict, total=False):

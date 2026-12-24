@@ -1,4 +1,4 @@
-"""Example: stream a 24 kHz mono PCM16 WAV file to Accelvoice /v1/realtime.
+"""Example: stream an 8, 16 or 24 kHz mono PCM16 WAV file to Accelvoice /v1/realtime.
 
 Usage:
     export ACCELVOICE_API_KEY="av_live_..."
@@ -11,21 +11,22 @@ import asyncio
 import json
 import wave
 
-from accelvoice import PCM_SAMPLE_RATE, APIError, AccelvoiceClient, RealtimeSessionConfig
+from accelvoice import PCM_SAMPLE_RATES, APIError, AccelvoiceClient, RealtimeSessionConfig
 
 
 async def run(wav_path: str, base_url: str) -> None:
     with wave.open(wav_path, "rb") as wf:
-        if (wf.getframerate(), wf.getnchannels(), wf.getsampwidth(), wf.getcomptype()) != (
-            PCM_SAMPLE_RATE, 1, 2, "NONE",
+        rate = wf.getframerate()
+        if rate not in PCM_SAMPLE_RATES or (wf.getnchannels(), wf.getsampwidth(), wf.getcomptype()) != (
+            1, 2, "NONE",
         ):
-            raise ValueError(f"Expected uncompressed mono {PCM_SAMPLE_RATE} Hz PCM16 WAV")
+            raise ValueError(f"Expected uncompressed mono PCM16 WAV at one of {PCM_SAMPLE_RATES} Hz")
         pcm = wf.readframes(wf.getnframes())
 
     session: RealtimeSessionConfig = {
         "audio": {
             "input": {
-                "format": {"type": "audio/pcm", "rate": PCM_SAMPLE_RATE},
+                "format": {"type": "audio/pcm", "rate": rate},
                 "transcription": {},
                 # A pause closes the turn only when the caller sounds finished.
                 "turn_detection": {"type": "semantic_vad"},
@@ -68,7 +69,7 @@ async def run(wav_path: str, base_url: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("wav", help="Path to a 24 kHz mono PCM16 WAV file")
+    parser.add_argument("wav", help="Path to an 8, 16 or 24 kHz mono PCM16 WAV file")
     parser.add_argument("--base-url", default="https://api.accelvoice.io")
     args = parser.parse_args()
     try:

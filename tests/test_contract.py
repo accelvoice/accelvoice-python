@@ -197,7 +197,8 @@ class ContractTest(unittest.TestCase):
     def test_the_sample_rate_is_the_literal_the_config_accepts(self):
         """A plain int would not typecheck in `AudioFormatConfig.rate`."""
         tag = get_type_hints(accelvoice.AudioFormatConfig)["rate"]
-        self.assertEqual(get_args(tag), (24000,))
+        self.assertEqual(get_args(tag), (8000, 16000, 24000))
+        self.assertEqual(accelvoice.PCM_SAMPLE_RATES, get_args(tag))
         self.assertEqual(accelvoice.PCM_SAMPLE_RATE, 24000)
 
     def test_a_reading_is_typed_by_its_named_fields(self):

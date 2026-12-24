@@ -222,6 +222,25 @@ class AccelvoicePythonSDKTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(seen[0]["bytes"], 4800)
                 self.assertEqual(seen[1]["request_event_id"], "fin_1")
 
+    async def test_audio_is_framed_and_paced_at_the_session_rate(self) -> None:
+        """8 kHz audio paced as 24 kHz would arrive three times too fast."""
+        session = {**SESSION, "audio": {"input": {"format": {"type": "audio/pcm", "rate": 8000}}}}
+        async with AccelvoiceClient("av_live_test", base_url=self.base_url) as client:
+            async with client.connect_realtime(session=session) as conn:
+                self.assertEqual(conn.sample_rate, 8000)
+                loop = asyncio.get_running_loop()
+                started = loop.time()
+                # 300 ms at 8 kHz, in 100 ms frames of 1600 bytes
+                await conn.send_pcm16(b"\x00\x00" * 2400, chunk_ms=100)
+                self.assertGreater(loop.time() - started, 0.28)
+                await conn.finish_session()
+                sizes = [ev["bytes"] for ev in [e async for e in conn.events()]
+                         if ev["type"] == "accelvoice.decision.updated"]
+                self.assertEqual(sizes, [1600, 1600, 1600])
+                # The rate is the session's from its first audio on.
+                await conn.update_session({"audio": {"input": {"format": {"type": "audio/pcm", "rate": 24000}}}})
+                self.assertEqual(conn.sample_rate, 8000)
+
     async def test_decisions_change_mid_session_at_most_once_a_second(self) -> None:
         """A second change inside the second waits for it, rather than being refused."""
         question = {"id": "q", "question": "Is it?", "options": [{"id": "y", "text": "Yes"}]}

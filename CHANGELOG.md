@@ -8,6 +8,11 @@
   after the first audio sends new questions, the conversation as it now
   stands, or both. A change sent within a second of the last waits for its
   turn. `RealtimeSessionUpdate` and `DecisionsUpdate` type it.
+- Audio at 8 kHz and 16 kHz as well as 24 kHz: set
+  `audio.input.format.rate`, and send the audio at the rate it was captured
+  at. `conn.sample_rate` is the session's rate, and `send_pcm16` frames and
+  paces by it. `PCM_SAMPLE_RATES` lists the three; `PCM_SAMPLE_RATE` is the
+  default. A frame still carries at most 96,000 bytes.
 - `APIError.session_ended` says the API ended an open session the way
   sessions end, so the call can go on in a new one.
 

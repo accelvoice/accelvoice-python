@@ -11,18 +11,20 @@ import aiohttp
 
 from .errors import APIError, closed_error
 from .events import RealtimeServerEvent
-from .types import RealtimeSessionConfig, RealtimeSessionUpdate
+from .types import RealtimeSessionConfig, RealtimeSessionUpdate, SampleRate
 
 if TYPE_CHECKING:
     from .client import AccelvoiceClient
 
-# The one input format the realtime interface takes. A frame carries at most
-# 2000 ms of it (96,000 bytes, or 128,000 base64 characters).
+# The input rates the realtime interface takes, as mono PCM16, and the one a
+# session has when its format is left out. A frame carries at most 96,000
+# bytes (128,000 base64 characters) whatever the rate.
 #
 # Literal, not int: it is the value `AudioFormatConfig.rate` accepts, and a
 # plain int would not typecheck in the one place it is most useful.
+PCM_SAMPLE_RATES: tuple[SampleRate, ...] = (8_000, 16_000, 24_000)
 PCM_SAMPLE_RATE: Literal[24000] = 24_000
-PCM_BYTES_PER_SECOND = 48_000
+PCM_BYTES_PER_SECOND = 48_000  # at PCM_SAMPLE_RATE
 MAX_APPEND_PCM_BYTES = 96_000
 # An open session takes at most one change of its decisions a second.
 DECISIONS_UPDATE_INTERVAL_S = 1.0
@@ -60,6 +62,7 @@ class RealtimeConnection:
         self.session_created: RealtimeServerEvent | None = None
         self.session_updated: RealtimeServerEvent | None = None
         self.session_id: str | None = None
+        self._sample_rate: SampleRate = PCM_SAMPLE_RATE
         self._started = False
         self._decisions_sent_at: float | None = None
         self._decisions_lock = asyncio.Lock()
@@ -69,6 +72,13 @@ class RealtimeConnection:
         if self._ws is None or self._ws.closed:
             raise RuntimeError("RealtimeConnection is not open")
         return self._ws
+
+    @property
+    def sample_rate(self) -> SampleRate:
+        """The rate this session's audio is sent at: what
+        ``audio.input.format.rate`` was set to, or :data:`PCM_SAMPLE_RATE`.
+        :meth:`send_pcm16` frames and paces by it."""
+        return self._sample_rate
 
     @property
     def heartbeat(self) -> float:
@@ -165,6 +175,12 @@ class RealtimeConnection:
         payload: dict[str, Any] = {"type": "session.update", "session": session}
         if event_id is not None:
             payload["event_id"] = event_id
+        if not self._started:
+            body: dict[str, Any] = dict(session)
+            audio: dict[str, Any] = body.get("audio") or {}
+            fmt: dict[str, Any] = (audio.get("input") or {}).get("format") or {}
+            if "rate" in fmt:
+                self._sample_rate = fmt["rate"]
         if not session.get("decisions"):
             await self.send_event(payload)
             return
@@ -178,13 +194,13 @@ class RealtimeConnection:
             self._decisions_sent_at = loop.time()
 
     async def append_audio(self, audio: bytes | str, *, event_id: str | None = None) -> None:
-        """Append a single 24 kHz mono PCM16 frame (raw bytes or base64 string)."""
+        """Append one mono PCM16 frame at :attr:`sample_rate` (raw bytes or base64 string)."""
         if isinstance(audio, (bytes, bytearray, memoryview)):
             raw = bytes(audio)
             if len(raw) % 2:
                 raise ValueError("PCM16 audio must have an even number of bytes")
             if len(raw) > MAX_APPEND_PCM_BYTES:
-                raise ValueError(f"Audio frame exceeds {MAX_APPEND_PCM_BYTES} bytes (2000 ms at 24 kHz PCM16)")
+                raise ValueError(f"Audio frame exceeds {MAX_APPEND_PCM_BYTES} bytes")
             encoded = base64.b64encode(raw).decode("ascii")
         elif isinstance(audio, str):
             if len(audio) > 128_000:
@@ -207,20 +223,22 @@ class RealtimeConnection:
     ) -> None:
         """Stream headerless PCM16 in chunks, optionally paced in real time.
 
-        The audio must already be at :data:`PCM_SAMPLE_RATE`. Headerless PCM
+        The audio must be at the session's :attr:`sample_rate`. Headerless PCM
         carries no rate, so nothing here can check it, and a buffer at another
         rate fails silently twice over: the service hears it at the wrong
-        pitch, and it is framed and paced as though it were 24 kHz — 16 kHz
-        audio streams 1.5x faster than real time. The decision and end-of-turn
+        pitch, and it is framed and paced at the wrong speed — 16 kHz audio
+        sent to a 24 kHz session streams 1.5x faster than real time. The decision and end-of-turn
         readings advance on audio, so the whole turn arrives compressed, readings
         land at the wrong offsets against the words, and any latency measured
-        from it is meaningless. Resample before sending.
+        from it is meaningless. Set ``audio.input.format.rate`` to the rate
+        the audio was captured at.
         """
         if len(pcm) % 2:
             raise ValueError("PCM16 audio must have an even number of bytes")
         if not math.isfinite(chunk_ms) or not (10.0 <= chunk_ms <= 2000.0):
             raise ValueError("chunk_ms must be between 10 and 2000")
-        frame_bytes = max(2, int(chunk_ms * (PCM_BYTES_PER_SECOND / 1000.0)) // 2 * 2)
+        bytes_per_second = self._sample_rate * 2
+        frame_bytes = max(2, int(chunk_ms * (bytes_per_second / 1000.0)) // 2 * 2)
         frame_bytes = min(frame_bytes, MAX_APPEND_PCM_BYTES)
         loop = asyncio.get_running_loop()
         deadline = loop.time()
@@ -228,7 +246,7 @@ class RealtimeConnection:
             chunk = pcm[offset : offset + frame_bytes]
             await self.append_audio(chunk)
             if pace:
-                deadline = max(deadline, loop.time()) + len(chunk) / PCM_BYTES_PER_SECOND
+                deadline = max(deadline, loop.time()) + len(chunk) / bytes_per_second
                 delay = deadline - loop.time()
                 if delay > 0:
                     await asyncio.sleep(delay)

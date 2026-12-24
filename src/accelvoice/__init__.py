@@ -34,6 +34,7 @@ from .realtime import (
     MAX_APPEND_PCM_BYTES,
     PCM_BYTES_PER_SECOND,
     PCM_SAMPLE_RATE,
+    PCM_SAMPLE_RATES,
     RealtimeConnection,
 )
 from .types import (
@@ -47,6 +48,7 @@ from .types import (
     RealtimeAudioInputConfig,
     RealtimeSessionConfig,
     RealtimeSessionUpdate,
+    SampleRate,
     SemanticVADConfig,
     ServerVADConfig,
     TranscriptionConfig,
@@ -61,6 +63,7 @@ __all__ = [
     "MAX_APPEND_PCM_BYTES",
     "PCM_BYTES_PER_SECOND",
     "PCM_SAMPLE_RATE",
+    "PCM_SAMPLE_RATES",
     "APIError",
     "AccelvoiceClient",
     "RealtimeConnection",
@@ -93,6 +96,7 @@ __all__ = [
     "RealtimeAudioInputConfig",
     "RealtimeSessionConfig",
     "RealtimeSessionUpdate",
+    "SampleRate",
     "SemanticVADConfig",
     "ServerVADConfig",
     "TranscriptionConfig",
