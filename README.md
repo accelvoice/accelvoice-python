@@ -35,7 +35,7 @@ SESSION = {
         "input": {
             # 8000, 16000 or 24000: the rate your audio was captured at.
             "format": {"type": "audio/pcm", "rate": 24000},
-            # Add "language": "fr" when you know it. Leave it out for no transcript.
+            # Add "language": "fr" when you know it, or "auto" to detect it. Leave it out for no transcript.
             "transcription": {},
             # A pause closes the turn only when the caller sounds finished.
             # Leave it out and nothing is reported about turns.
@@ -82,9 +82,9 @@ at the wrong point in the sentence. `conn.sample_rate` is the rate
 Each transcript event — `accelvoice.transcript.updated` and
 `conversation.item.input_audio_transcription.completed` — carries
 `language`, the two-letter code it was transcribed in, and
-`language_confidence`, from 0 to 1. With `transcription.language` set, that is
-the language you set; left out, it is the one detected, which can change as
-the caller goes on.
+`language_confidence`, from 0 to 1. With `transcription.language` set to a
+language, that is the language you set. Set to `"auto"`, or left out, it is
+the one detected, which can change as the caller goes on.
 
 Every event shape is in [`accelvoice/events.py`](./src/accelvoice/events.py),
 and everything a session can ask for in
