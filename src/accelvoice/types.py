@@ -97,8 +97,10 @@ class TranscriptionConfig(TypedDict, total=False):
     ``language`` is the caller's, as a two-letter code, when you know it. One
     of ``ar``, ``de``, ``el``, ``en``, ``es``, ``fr``, ``he``, ``it``, ``ja``,
     ``ko``, ``nl``, ``pl``, ``pt``, ``ru``, ``vi``, ``zh``. ``"auto"``, or
-    leaving it out, detects whichever of them is spoken. Either way, each
-    transcript event names the language it was transcribed in.
+    leaving it out, detects whichever of them is spoken; the two are the same
+    setting. ``session.updated`` echoes the one in force, as two letters, or
+    ``"auto"`` when detecting. Either way, each transcript event names the
+    language it was transcribed in.
 
     ``previews`` reports the transcript as it grows, in
     ``accelvoice.transcript.updated``.

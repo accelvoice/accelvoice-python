@@ -84,7 +84,9 @@ Each transcript event — `accelvoice.transcript.updated` and
 `language`, the two-letter code it was transcribed in, and
 `language_confidence`, from 0 to 1. With `transcription.language` set to a
 language, that is the language you set. Set to `"auto"`, or left out, it is
-the one detected, which can change as the caller goes on.
+the one detected, which can change as the caller goes on. The language in
+force is echoed in `session.updated` as `transcription.language`: the two
+letters you set, or `"auto"`.
 
 Every event shape is in [`accelvoice/events.py`](./src/accelvoice/events.py),
 and everything a session can ask for in
