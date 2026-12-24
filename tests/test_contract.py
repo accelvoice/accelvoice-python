@@ -82,7 +82,7 @@ class ContractTest(unittest.TestCase):
             set(accelvoice.RealtimeAudioInputConfig.__annotations__),
             {"format", "transcription", "turn_detection"},
         )
-        self.assertEqual(set(accelvoice.TranscriptionConfig.__annotations__), {"language", "previews"})
+        self.assertEqual(set(accelvoice.TranscriptionConfig.__annotations__), {"language", "interim_results"})
         # Everything about decisions is in `decisions`; asking is what turns it on.
         self.assertEqual(
             set(get_type_hints(accelvoice.DecisionsConfig)),

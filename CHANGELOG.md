@@ -20,6 +20,8 @@
 
 ### Changed
 
+- `transcription.previews` is now `transcription.interim_results`, the name
+  speech-to-text services commonly use.
 - Hebrew and Russian are among the transcription languages listed.
 
 ## 1.1.0

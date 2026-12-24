@@ -104,10 +104,10 @@ class _TranscriptUpdatedTag(TypedDict):
 
 
 class TranscriptUpdated(_TranscriptUpdatedTag, total=False):
-    """``accelvoice.transcript.updated`` — a transcript view as it grows.
+    """``accelvoice.transcript.updated`` — an interim transcript: the turn's text as it grows.
 
     ``status`` is ``provisional`` until ``final`` is true. Opt in with
-    ``audio.input.transcription.previews``.
+    ``audio.input.transcription.interim_results``.
 
     ``language`` is the two-letter code the text was transcribed in: the one
     set in ``transcription.language``, or the one detected, which can change

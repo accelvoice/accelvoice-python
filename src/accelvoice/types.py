@@ -102,12 +102,12 @@ class TranscriptionConfig(TypedDict, total=False):
     ``"auto"`` when detecting. Either way, each transcript event names the
     language it was transcribed in.
 
-    ``previews`` reports the transcript as it grows, in
-    ``accelvoice.transcript.updated``.
+    ``interim_results`` reports interim transcripts — the turn's transcript as
+    it grows, before it is final — in ``accelvoice.transcript.updated``.
     """
 
     language: str
-    previews: bool
+    interim_results: bool
 
 
 class ServerVADConfig(TypedDict, total=False):
