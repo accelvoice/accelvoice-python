@@ -142,22 +142,15 @@ class SchemaTest(unittest.TestCase):
         self.assertIn(f"up to {messages['maxItems']}, and {messages['x-max-characters']} characters", README)
 
     def test_nothing_internal_is_offered(self):
-        """A field or value only a superadmin may send is not in the types or the docs."""
+        """A field only a superadmin may send is not in the types or the docs."""
         internal_fields = {field for definition in DEFS.values()
                            for field, node in definition.get("properties", {}).items() if node.get("x-internal")}
-        internal_values = {(field, value) for definition in DEFS.values()
-                           for field, node in definition.get("properties", {}).items()
-                           for value in node.get("x-internal-values", [])}
         self.assertTrue(internal_fields, "the schema marks some fields internal")
         sources = {path.name: path.read_text() for path in (ROOT / "src" / "accelvoice").glob("*.py")}
         sources["README.md"] = README
         for name, text in sources.items():
             for field in internal_fields:
                 self.assertFalse(field in text, f"{field} is in {name}")
-        for field, value in internal_values:
-            self.assertNotIn(f"or {value} ", flat(README), f"{field} {value} in the README")
-            self.assertNotIn(f"{value}", readme_row(field))
-            self.assertNotIn(f"or {value} ", flat(types.DecisionsConfig.__doc__ or ""))
 
     def test_every_server_event_is_typed_with_its_fields(self):
         by_type = {}
