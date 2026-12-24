@@ -72,6 +72,7 @@ class DecisionUpdated(_DecisionUpdatedTag, total=False):
     window: AudioWindow
     item_id: str
     elapsed_ms: float
+    event_id: str
 
 
 class _EndOfTurnUpdatedTag(TypedDict):
@@ -97,6 +98,7 @@ class EndOfTurnUpdated(_EndOfTurnUpdatedTag, total=False):
     threshold: float
     item_id: str
     window: AudioWindow
+    event_id: str
 
 
 class _TranscriptUpdatedTag(TypedDict):
@@ -124,6 +126,7 @@ class TranscriptUpdated(_TranscriptUpdatedTag, total=False):
     window: AudioWindow
     language: str
     language_confidence: float
+    event_id: str
 
 
 class AnalysisFeatures(TypedDict, total=False):
@@ -152,6 +155,7 @@ class SessionFinished(_SessionFinishedTag, total=False):
     request_event_id: str
     through_audio_ms: int
     features: AnalysisFeatures
+    event_id: str
 
 
 class _TranscriptionDeltaTag(TypedDict):
@@ -167,6 +171,7 @@ class TranscriptionDelta(_TranscriptionDeltaTag, total=False):
     delta: str
     item_id: str
     content_index: int
+    event_id: str
 
 
 class _TranscriptionCompletedTag(TypedDict):
@@ -187,6 +192,7 @@ class TranscriptionCompleted(_TranscriptionCompletedTag, total=False):
     content_index: int
     language: str
     language_confidence: float
+    event_id: str
 
 
 class _SessionCreatedTag(TypedDict):
@@ -197,6 +203,7 @@ class SessionCreated(_SessionCreatedTag, total=False):
     """``session.created`` — the first event, carrying the session's id."""
 
     session: dict[str, Any]
+    event_id: str
 
 
 class _SessionUpdatedTag(TypedDict):
@@ -211,6 +218,7 @@ class SessionUpdated(_SessionUpdatedTag, total=False):
     """
 
     session: dict[str, Any]
+    event_id: str
 
 
 class _ErrorEventTag(TypedDict):
@@ -241,41 +249,92 @@ class ErrorEvent(_ErrorEventTag, total=False):
     event_id: str
 
 
-OtherRealtimeEventType = Literal[
-    "accelvoice.interruption.pending",
-    "accelvoice.interruption.rejected",
-    "conversation.item.input_audio_transcription.failed",
-    "input_audio_buffer.committed",
-    "input_audio_buffer.speech_started",
-    "input_audio_buffer.speech_stopped",
-]
-"""The events the API sends whose payload this SDK does not spell out.
-
-The turn boundaries, a failed transcription and the two barge-in events.
-They are named so that a comparison against one is a spelling a type checker
-can vouch for.
-"""
+class _SpeechStartedTag(TypedDict):
+    type: Literal["input_audio_buffer.speech_started"]
 
 
-class _OtherRealtimeEventTag(TypedDict):
-    type: OtherRealtimeEventType
+class SpeechStarted(_SpeechStartedTag, total=False):
+    """``input_audio_buffer.speech_started`` — a turn opened.
 
-
-class OtherRealtimeEvent(_OtherRealtimeEventTag, total=False):
-    """One of the events above, with the keys they have in common.
-
-    An event whose payload this SDK does not spell out still arrives whole;
-    these are the fields most of them carry. For anything else, read it as a
-    :class:`RealtimeEvent`.
+    ``audio_start_ms`` is where in the session's audio the speech began.
     """
 
     event_id: str
     item_id: str
-    item: dict[str, Any]
-    status: str
-    delta: str
-    session: dict[str, Any]
+    audio_start_ms: int
+
+
+class _SpeechStoppedTag(TypedDict):
+    type: Literal["input_audio_buffer.speech_stopped"]
+
+
+class SpeechStopped(_SpeechStoppedTag, total=False):
+    """``input_audio_buffer.speech_stopped`` — the turn's speech ended.
+
+    ``audio_end_ms`` is where in the session's audio it ended.
+    """
+
+    event_id: str
+    item_id: str
+    audio_end_ms: int
+
+
+class _AudioCommittedTag(TypedDict):
+    type: Literal["input_audio_buffer.committed"]
+
+
+class AudioCommitted(_AudioCommittedTag, total=False):
+    """``input_audio_buffer.committed`` — the audio heard so far was closed as one item."""
+
+    event_id: str
+    item_id: str
+
+
+class _TranscriptionFailedTag(TypedDict):
+    type: Literal["conversation.item.input_audio_transcription.failed"]
+
+
+class TranscriptionFailed(_TranscriptionFailedTag, total=False):
+    """``conversation.item.input_audio_transcription.failed`` — no transcript for this item.
+
+    ``error`` says why, in the shape of an ``error`` event's.
+    """
+
+    event_id: str
+    item_id: str
+    content_index: int
     error: dict[str, Any]
+
+
+class _InterruptionPendingTag(TypedDict):
+    type: Literal["accelvoice.interruption.pending"]
+
+
+class InterruptionPending(_InterruptionPendingTag, total=False):
+    """``accelvoice.interruption.pending`` — the caller started speaking over your audio.
+
+    Sent while playback is active; the turn opens only if the speech lasts
+    ``turn_detection.interruption_duration_ms``.
+    """
+
+    event_id: str
+    item_id: str
+    audio_start_ms: int
+
+
+class _InterruptionRejectedTag(TypedDict):
+    type: Literal["accelvoice.interruption.rejected"]
+
+
+class InterruptionRejected(_InterruptionRejectedTag, total=False):
+    """``accelvoice.interruption.rejected`` — speech over your audio that did not open a turn.
+
+    ``reason`` says why it fell short.
+    """
+
+    event_id: str
+    item_id: str
+    reason: str
 
 
 class RealtimeEvent(TypedDict, total=False):
@@ -307,11 +366,14 @@ RealtimeServerEvent = (
     | SessionCreated
     | SessionUpdated
     | ErrorEvent
-    | OtherRealtimeEvent
+    | SpeechStarted
+    | SpeechStopped
+    | AudioCommitted
+    | TranscriptionFailed
+    | InterruptionPending
+    | InterruptionRejected
 )
 """Anything the socket sends. Narrow on ``type`` to get one of the shapes above.
 
-Every event type the API sends today is in this union — the named shapes
-first, then :data:`OtherRealtimeEventType` for the ones whose payload is left
-open.
+Every event type the API sends today is in this union, each with its fields.
 """

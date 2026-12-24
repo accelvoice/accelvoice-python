@@ -109,10 +109,12 @@ Limits the API enforces:
 | Ids | a question's `id` is unique in the session, an option's within its question; none starts with `__accelvoice` |
 | `decisions.window_ms` | 2000 to 60000, 30000 by default |
 | `decisions.messages` | up to 6, and 2000 characters in all |
-| `decisions.interval_ms` | 250 to 1000, 250 by default, or -1 for each reading as soon as it is made |
-| `decisions.reset_each_turn` | `true` or `false`; needs `turn_detection` |
+| `decisions.interval_ms` | 250 to 1000, 250 by default |
+| `decisions.reset_each_turn` | `true` or `false`, false by default; needs `turn_detection` |
 | `turn_detection.silence_duration_ms` (`server_vad`) | 800 to 5000, 800 by default |
-| `turn_detection.interruption_duration_ms` | 160 to 480, in steps of 80 |
+| `turn_detection.threshold` (`server_vad`) | 0 to 1, 0.5 by default |
+| `turn_detection.prefix_padding_ms` (`server_vad`) | 0 to 2000, 320 by default |
+| `turn_detection.interruption_duration_ms` | 160 to 480 in steps of 80, 320 by default |
 | One audio frame | at most 2000 ms |
 
 A value outside a limit is refused, not clamped.

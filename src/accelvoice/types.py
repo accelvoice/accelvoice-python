@@ -58,16 +58,16 @@ class DecisionsConfig(_DecisionsRequired, total=False):
     ``messages`` is the conversation so far, up to 6 of them and 2000
     characters in all, which is what makes "yes" an answer to something. It is
     read exactly as given: each list sent replaces the last.
-    ``window_ms`` is how far back in the audio a reading looks: 2000-60000,
-    30000 when left out.
-    ``interval_ms`` is how often a reading is reported: 250-1000, 250 when
-    left out, or -1 for each reading as soon as it is made.
+    ``window_ms`` is how far back in the audio a reading looks: 2000 to 60000,
+    30000 by default.
+    ``interval_ms`` is how often a reading is reported: 250 to 1000, 250 by
+    default.
 
     A reading looks back ``window_ms`` whatever turns that covers, so an
     answer given in one turn can still be read in the next.
     ``reset_each_turn`` starts every turn's readings with no memory of the
-    audio before it. It needs ``turn_detection``: without it there are no
-    turns to reset on, and the setting is refused.
+    audio before it, false by default. It needs ``turn_detection``: without
+    it there are no turns to reset on, and the setting is refused.
     """
 
     messages: list[ContextMessage]
@@ -110,24 +110,35 @@ class TranscriptionConfig(TypedDict, total=False):
     interim_results: bool
 
 
-class ServerVADConfig(TypedDict, total=False):
+class _ServerVADRequired(TypedDict):
+    type: Literal["server_vad"]
+
+
+class ServerVADConfig(_ServerVADRequired, total=False):
     """Silence closes the turn, whether or not the caller had finished.
 
-    ``silence_duration_ms`` is how much of it: 800-5000, 800 when left out.
-    No end-of-turn reading is reported.
+    ``silence_duration_ms`` is how much of it: 800 to 5000, 800 by default.
+    ``threshold`` is how sure the voice detector must be that a sound is
+    speech: 0 to 1, 0.5
+    by default. ``prefix_padding_ms`` is how much audio before the speech
+    belongs to the turn: 0 to 2000, 320 by default. No end-of-turn reading is
+    reported.
 
-    ``interruption_duration_ms`` is 160-480 in steps of 80: the speech it
-    takes to open a turn while your audio is playing.
+    ``interruption_duration_ms`` is 160 to 480 in steps of 80, 320 by default:
+    the speech it takes to open a turn while your audio is playing.
     """
 
-    type: Literal["server_vad"]
     threshold: float
     prefix_padding_ms: int
     silence_duration_ms: int
     interruption_duration_ms: int
 
 
-class SemanticVADConfig(TypedDict, total=False):
+class _SemanticVADRequired(TypedDict):
+    type: Literal["semantic_vad"]
+
+
+class SemanticVADConfig(_SemanticVADRequired, total=False):
     """A pause closes the turn only when the caller sounds finished.
 
     When the caller goes quiet, the end-of-turn reading decides. A pause that
@@ -137,13 +148,12 @@ class SemanticVADConfig(TypedDict, total=False):
     holds up to 1.5 s, ``medium`` up to 2.5 s, ``low`` waits for more
     certainty and holds up to 4 s. ``auto``, the default, is ``medium``.
 
-    ``interruption_duration_ms`` is 160-480 in steps of 80: the speech it
-    takes to open a turn while your audio is playing.
+    ``interruption_duration_ms`` is 160 to 480 in steps of 80, 320 by default:
+    the speech it takes to open a turn while your audio is playing.
 
     This is the one mode that reports ``accelvoice.end_of_turn.updated``.
     """
 
-    type: Literal["semantic_vad"]
     eagerness: Literal["low", "medium", "high", "auto"]
     interruption_duration_ms: int
 
@@ -151,7 +161,7 @@ class SemanticVADConfig(TypedDict, total=False):
 SampleRate = Literal[8000, 16000, 24000]
 
 
-class AudioFormatConfig(TypedDict, total=False):
+class AudioFormatConfig(TypedDict):
     """Mono PCM16 at 8, 16 or 24 kHz; 24 kHz when left out.
 
     Send audio at the rate it was captured at rather than resampling it

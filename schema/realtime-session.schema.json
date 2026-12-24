@@ -1,0 +1,498 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.accelvoice.io/schemas/realtime-session.json",
+  "title": "Accelvoice realtime session",
+  "description": "The one definition of what /v1/realtime accepts and sends. The gateway's contract takes its fields, ranges and visibility from here; tests hold the site docs and both SDKs to it. A field or value marked x-internal is accepted only from a superadmin; anyone else is told unknown_field or out_of_range, as for a field that does not exist.",
+  "type": "object",
+  "$defs": {
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "const": "accel1",
+          "description": "The one model the API has."
+        },
+        "audio": {
+          "$ref": "#/$defs/audio"
+        },
+        "decisions": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/decisions"
+            }
+          ],
+          "description": "Left out or null: no decisions."
+        }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/input"
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "$ref": "#/$defs/format"
+        },
+        "transcription": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/transcription"
+            }
+          ],
+          "description": "Left out or null: no transcript. {} turns it on."
+        },
+        "turn_detection": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/server_vad"
+            },
+            {
+              "$ref": "#/$defs/semantic_vad"
+            }
+          ],
+          "description": "Left out or null: no turns open or close for the client."
+        }
+      }
+    },
+    "format": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "rate"
+      ],
+      "properties": {
+        "type": {
+          "const": "audio/pcm"
+        },
+        "rate": {
+          "enum": [
+            8000,
+            16000,
+            24000
+          ],
+          "default": 24000,
+          "description": "Mono PCM16 at this rate. Fixed once audio is sent."
+        }
+      }
+    },
+    "transcription": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "language": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "en",
+            "fr",
+            "de",
+            "it",
+            "es",
+            "pt",
+            "el",
+            "nl",
+            "pl",
+            "zh",
+            "ja",
+            "ko",
+            "vi",
+            "ar",
+            "he",
+            "ru"
+          ],
+          "default": "auto",
+          "description": "A language code; a regional code such as en-US is read as its language. auto, or left out, detects it."
+        },
+        "interim_results": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also send replaceable text while the caller speaks (accelvoice.transcript.updated)."
+        },
+        "default_language": {
+          "x-internal": true,
+          "type": "string",
+          "enum": [
+            "en",
+            "fr",
+            "de",
+            "it",
+            "es",
+            "pt",
+            "el",
+            "nl",
+            "pl",
+            "zh",
+            "ja",
+            "ko",
+            "vi",
+            "ar",
+            "he",
+            "ru"
+          ]
+        },
+        "allowed_languages": {
+          "x-internal": true,
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "en",
+              "fr",
+              "de",
+              "it",
+              "es",
+              "pt",
+              "el",
+              "nl",
+              "pl",
+              "zh",
+              "ja",
+              "ko",
+              "vi",
+              "ar",
+              "he",
+              "ru"
+            ]
+          }
+        },
+        "language_switching": {
+          "x-internal": true,
+          "enum": [
+            "locked",
+            "session",
+            "turn",
+            "code_switch"
+          ]
+        }
+      }
+    },
+    "server_vad": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "description": "Closes a turn after silence.",
+      "properties": {
+        "type": {
+          "const": "server_vad"
+        },
+        "threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.5
+        },
+        "prefix_padding_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000,
+          "default": 320
+        },
+        "silence_duration_ms": {
+          "type": "integer",
+          "minimum": 800,
+          "maximum": 5000,
+          "default": 800
+        },
+        "interruption_duration_ms": {
+          "$ref": "#/$defs/interruption_duration_ms"
+        }
+      }
+    },
+    "semantic_vad": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "description": "Closes a turn on a pause only when the speaker sounds finished.",
+      "properties": {
+        "type": {
+          "const": "semantic_vad"
+        },
+        "eagerness": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "auto"
+          ],
+          "default": "auto"
+        },
+        "interruption_duration_ms": {
+          "$ref": "#/$defs/interruption_duration_ms"
+        }
+      }
+    },
+    "interruption_duration_ms": {
+      "type": "integer",
+      "minimum": 160,
+      "maximum": 480,
+      "multipleOf": 80,
+      "default": 320,
+      "description": "While the client reports audio playing, a turn opens only after this much voice."
+    },
+    "decisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "questions"
+      ],
+      "properties": {
+        "questions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/question"
+          },
+          "x-max-characters": 3000,
+          "description": "Question and option text together hold at most x-max-characters."
+        },
+        "messages": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/message"
+          },
+          "x-max-characters": 2000,
+          "description": "Prior conversation, at most x-max-characters as JSON."
+        },
+        "window_ms": {
+          "type": "integer",
+          "minimum": 2000,
+          "maximum": 60000,
+          "default": 30000
+        },
+        "interval_ms": {
+          "type": "integer",
+          "minimum": 250,
+          "maximum": 1000,
+          "default": 250,
+          "x-internal-values": [
+            -1
+          ]
+        },
+        "reset_each_turn": {
+          "type": "boolean",
+          "default": false,
+          "description": "Needs turn_detection."
+        }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "question",
+        "options"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "question": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 26,
+          "items": {
+            "$ref": "#/$defs/option"
+          }
+        }
+      }
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "content"
+      ],
+      "properties": {
+        "role": {
+          "enum": [
+            "user",
+            "assistant"
+          ]
+        },
+        "content": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "x-client-events": {
+    "session.update": [
+      "type",
+      "event_id",
+      "session"
+    ],
+    "input_audio_buffer.append": [
+      "type",
+      "event_id",
+      "audio"
+    ],
+    "input_audio_buffer.commit": [
+      "type",
+      "event_id"
+    ],
+    "accelvoice.playback": [
+      "type",
+      "event_id",
+      "active"
+    ],
+    "accelvoice.session.finish": [
+      "type",
+      "event_id"
+    ]
+  },
+  "x-server-events": {
+    "session.created": [
+      "type",
+      "event_id",
+      "session"
+    ],
+    "session.updated": [
+      "type",
+      "event_id",
+      "session"
+    ],
+    "input_audio_buffer.speech_started": [
+      "type",
+      "event_id",
+      "item_id",
+      "audio_start_ms"
+    ],
+    "input_audio_buffer.speech_stopped": [
+      "type",
+      "event_id",
+      "item_id",
+      "audio_end_ms"
+    ],
+    "input_audio_buffer.committed": [
+      "type",
+      "event_id",
+      "item_id"
+    ],
+    "conversation.item.input_audio_transcription.delta": [
+      "type",
+      "event_id",
+      "item_id",
+      "content_index",
+      "delta"
+    ],
+    "conversation.item.input_audio_transcription.completed": [
+      "type",
+      "event_id",
+      "item_id",
+      "content_index",
+      "transcript",
+      "language",
+      "language_confidence"
+    ],
+    "conversation.item.input_audio_transcription.failed": [
+      "type",
+      "event_id",
+      "item_id",
+      "content_index",
+      "error"
+    ],
+    "accelvoice.transcript.updated": [
+      "type",
+      "event_id",
+      "segment_id",
+      "item_id",
+      "view",
+      "status",
+      "text",
+      "final",
+      "window",
+      "language",
+      "language_confidence"
+    ],
+    "accelvoice.decision.updated": [
+      "type",
+      "event_id",
+      "item_id",
+      "status",
+      "final",
+      "window",
+      "elapsed_ms",
+      "results"
+    ],
+    "accelvoice.end_of_turn.updated": [
+      "type",
+      "event_id",
+      "item_id",
+      "probability",
+      "threshold",
+      "status",
+      "window"
+    ],
+    "accelvoice.interruption.pending": [
+      "type",
+      "event_id",
+      "item_id",
+      "audio_start_ms"
+    ],
+    "accelvoice.interruption.rejected": [
+      "type",
+      "event_id",
+      "item_id",
+      "reason"
+    ],
+    "accelvoice.session.finished": [
+      "type",
+      "event_id",
+      "request_event_id",
+      "through_audio_ms",
+      "status",
+      "features"
+    ],
+    "error": [
+      "type",
+      "event_id",
+      "error"
+    ]
+  }
+}

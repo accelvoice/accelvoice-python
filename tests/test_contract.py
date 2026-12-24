@@ -141,25 +141,12 @@ class ContractTest(unittest.TestCase):
             self.skipTest("accelvoice-node is not checked out beside this repository (as nodejs-sdk/)")
         text = node_dts.read_text()
 
-        def node_literals(after: str) -> set[str]:
-            block = text.split(after, 1)[1].split(";", 1)[0]
-            return set(re.findall(r"'([a-z_0-9.]+)'", block))
-
-        self.assertEqual(
-            node_literals("export type OtherRealtimeEventType ="),
-            set(get_args(accelvoice.OtherRealtimeEventType)),
-        )
-
-        # And the shapes each spells out, named the same thing on both sides.
+        # The shapes each spells out, named the same thing on both sides.
         # `from __future__ import annotations` leaves these as strings until
         # get_type_hints resolves them.
         named_here = {
             get_args(get_type_hints(event)["type"])[0]
-            for event in (accelvoice.DecisionUpdated, accelvoice.EndOfTurnUpdated,
-                          accelvoice.TranscriptUpdated, accelvoice.SessionFinished,
-                          accelvoice.TranscriptionDelta, accelvoice.TranscriptionCompleted,
-                          accelvoice.SessionCreated, accelvoice.SessionUpdated,
-                          accelvoice.ErrorEvent)
+            for event in get_args(accelvoice.RealtimeServerEvent)
         }
         # Only the events half: a session's own `type: 'server_vad'` is a
         # discriminator too, and not an event.
@@ -176,11 +163,7 @@ class ContractTest(unittest.TestCase):
         nothing narrowed at all: `event["results"]` after a check on
         `event["type"]` was an error against every shape.
         """
-        events = (accelvoice.DecisionUpdated, accelvoice.EndOfTurnUpdated,
-                  accelvoice.TranscriptUpdated, accelvoice.SessionFinished,
-                  accelvoice.TranscriptionDelta, accelvoice.TranscriptionCompleted,
-                  accelvoice.SessionCreated, accelvoice.SessionUpdated,
-                  accelvoice.ErrorEvent, accelvoice.OtherRealtimeEvent)
+        events = get_args(accelvoice.RealtimeServerEvent)
         for event in events:
             with self.subTest(event=event.__name__):
                 self.assertIn("type", event.__required_keys__)
@@ -189,10 +172,7 @@ class ContractTest(unittest.TestCase):
 
         # The loose shape stays out of the union: its `str` tag matches every
         # literal, which is what stopped the narrowing before.
-        members = get_args(accelvoice.RealtimeServerEvent)
-        self.assertIn(accelvoice.OtherRealtimeEvent, members)
-        self.assertNotIn(accelvoice.RealtimeEvent, members)
-        self.assertEqual(len(members), len(events))
+        self.assertNotIn(accelvoice.RealtimeEvent, events)
 
     def test_the_sample_rate_is_the_literal_the_config_accepts(self):
         """A plain int would not typecheck in `AudioFormatConfig.rate`."""

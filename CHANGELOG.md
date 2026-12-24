@@ -4,6 +4,12 @@
 
 ### Added
 
+- Every event the API sends has its own type, with its fields:
+  `SpeechStarted`, `SpeechStopped`, `AudioCommitted`, `TranscriptionFailed`,
+  `InterruptionPending` and `InterruptionRejected` join the others, and every
+  event declares `event_id`.
+- `schema/realtime-session.schema.json` is the API's own definition of a
+  session, and the tests hold the types and the README to it.
 - The decisions change during a call: `update_session({"decisions": ...})`
   after the first audio sends new questions, the conversation as it now
   stands, or both. A change sent within a second of the last waits for its
@@ -20,9 +26,18 @@
 
 ### Changed
 
+- `AudioFormatConfig` needs both `type` and `rate`, and `ServerVADConfig` and
+  `SemanticVADConfig` need `type`, as the API does.
+- `turn_detection.threshold` and `prefix_padding_ms` are documented with
+  their ranges, and every range states its default.
 - `transcription.previews` is now `transcription.interim_results`, the name
   speech-to-text services commonly use.
 - Hebrew and Russian are among the transcription languages listed.
+
+### Removed
+
+- `OtherRealtimeEvent` and `OtherRealtimeEventType`: each of those events
+  has its own type now.
 
 ## 1.1.0
 
