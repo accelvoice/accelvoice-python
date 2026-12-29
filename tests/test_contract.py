@@ -86,7 +86,7 @@ class ContractTest(unittest.TestCase):
         # Everything about decisions is in `decisions`; asking is what turns it on.
         self.assertEqual(
             set(get_type_hints(accelvoice.DecisionsConfig)),
-            {"questions", "messages", "window_ms", "interval_ms", "reset_each_turn"},
+            {"questions", "messages", "window_ms", "interval_ms", "audio", "reset_each_turn"},
         )
         self.assertEqual(accelvoice.DecisionsConfig.__required_keys__, {"questions"})
         self.assertEqual(

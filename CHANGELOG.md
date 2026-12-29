@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- `decisions.audio` chooses which audio the questions are read on.
+  `"speech"`, the default, reads them only while someone is speaking, as
+  before. `"all"` reads them on all of the audio, including music and other
+  sounds between speech. It is fixed once audio starts.
+
 ## 1.2.0
 
 The first release. Earlier versions were withdrawn before anyone relied on

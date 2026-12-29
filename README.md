@@ -109,6 +109,7 @@ Limits the API enforces:
 | `decisions.window_ms` | 2000 to 60000, 30000 by default |
 | `decisions.messages` | up to 6, and 2000 characters in all |
 | `decisions.interval_ms` | 250 to 1000, 250 by default |
+| `decisions.audio` | `"speech"` or `"all"`, `"speech"` by default; fixed once audio starts |
 | `decisions.reset_each_turn` | `true` or `false`, false by default; needs `turn_detection` |
 | `turn_detection.silence_duration_ms` (`server_vad`) | 800 to 5000, 800 by default |
 | `turn_detection.threshold` (`server_vad`) | 0 to 1, 0.5 by default |
@@ -163,6 +164,11 @@ A decision reads the last `decisions.window_ms` of audio, whatever turns that
 covers, so an answer given in one turn can still be read in the next. Set
 `decisions.reset_each_turn` and every turn's readings start with no memory of
 the audio before it. It needs `turn_detection` to know where a turn starts.
+
+Decisions are read while someone is speaking. To ask about music or any
+other sound between speech, set `decisions.audio` to `"all"` before the first
+audio, and the questions are read on all of it. Turn detection and the
+transcript are unchanged.
 
 ## Barge-in
 

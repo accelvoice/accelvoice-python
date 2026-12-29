@@ -290,6 +290,15 @@
           "maximum": 1000,
           "default": 250
         },
+        "audio": {
+          "type": "string",
+          "enum": [
+            "speech",
+            "all"
+          ],
+          "default": "speech",
+          "description": "Which audio decisions are read on. speech, the default: only while someone is speaking. all: all of the audio, including music and other sounds between speech; use it for questions about anything other than the voice. Set before the first audio. Turn detection and transcription are unchanged."
+        },
         "reset_each_turn": {
           "type": "boolean",
           "default": false,

@@ -62,6 +62,11 @@ class DecisionsConfig(_DecisionsRequired, total=False):
     30000 by default.
     ``interval_ms`` is how often a reading is reported: 250 to 1000, 250 by
     default.
+    ``audio`` is which audio the questions are read on. ``"speech"``, the
+    default, reads them only while someone is speaking. ``"all"`` reads them
+    on all of the audio, including music and other sounds between speech: set
+    it for a question about anything other than the voice. It is fixed once
+    audio starts.
 
     A reading looks back ``window_ms`` whatever turns that covers, so an
     answer given in one turn can still be read in the next.
@@ -73,6 +78,7 @@ class DecisionsConfig(_DecisionsRequired, total=False):
     messages: list[ContextMessage]
     window_ms: int
     interval_ms: int
+    audio: Literal["speech", "all"]
     reset_each_turn: bool
 
 
