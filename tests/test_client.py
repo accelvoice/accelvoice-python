@@ -110,7 +110,20 @@ def make_mock_v1_app() -> web.Application:
                 break
         return ws
 
+    async def client_secrets(request: web.Request) -> web.Response:
+        state["last_headers"] = dict(request.headers)
+        body = await request.json()
+        state["ticket_body"] = body
+        if request.headers.get("Authorization") != "Bearer av_live_test":
+            return web.json_response({"error": {"code": "unauthorized", "message": "Invalid API key",
+                                                "request_id": "req_t"}}, status=401)
+        if body.get("origin") == "https://elsewhere.example":
+            return web.json_response({"error": {"code": "invalid_request", "param": "origin",
+                                                "message": "Browser origin is not allowed"}}, status=400)
+        return web.json_response({"value": "ek_test", "expires_at": 1_700_000_060, "session": body["session"]})
+
     app.router.add_get("/v1/realtime", realtime_ws)
+    app.router.add_post("/v1/realtime/client_secrets", client_secrets)
     return app
 
 
@@ -123,6 +136,34 @@ class AccelvoicePythonSDKTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncTearDown(self) -> None:
         await self.server.close()
+
+    async def test_a_browser_ticket_is_minted_with_the_key_for_an_origin(self) -> None:
+        async with AccelvoiceClient("av_live_test", base_url=self.base_url) as client:
+            ticket = await client.create_browser_ticket(
+                origin="https://app.example", session=SESSION, expires_in=30)
+        self.assertEqual(ticket["value"], "ek_test")
+        self.assertEqual(ticket["session"], SESSION)
+        state = self.app["state"]
+        self.assertEqual(state["last_headers"]["Authorization"], "Bearer av_live_test")
+        self.assertEqual(state["ticket_body"], {
+            "origin": "https://app.example", "session": SESSION,
+            "expires_after": {"anchor": "created_at", "seconds": 30}})
+
+    async def test_a_ticket_left_to_the_api_default_sends_no_expiry(self) -> None:
+        async with AccelvoiceClient("av_live_test", base_url=self.base_url) as client:
+            await client.create_browser_ticket(origin="https://app.example", session=SESSION)
+        self.assertNotIn("expires_after", self.app["state"]["ticket_body"])
+
+    async def test_a_refused_ticket_is_an_api_error_with_its_code(self) -> None:
+        async with AccelvoiceClient("av_live_test", base_url=self.base_url) as client:
+            with self.assertRaises(APIError) as ctx:
+                await client.create_browser_ticket(origin="https://elsewhere.example", session=SESSION)
+        self.assertEqual(ctx.exception.status, 400)
+        self.assertEqual(ctx.exception.code, "invalid_request")
+        async with AccelvoiceClient("wrong_key", base_url=self.base_url) as client:
+            with self.assertRaises(APIError) as ctx:
+                await client.create_browser_ticket(origin="https://app.example", session=SESSION)
+        self.assertEqual(ctx.exception.code, "unauthorized")
 
     async def test_a_refused_key_is_an_api_error_with_its_code(self) -> None:
         async with AccelvoiceClient("wrong_key", base_url=self.base_url) as client:

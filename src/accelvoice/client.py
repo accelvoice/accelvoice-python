@@ -8,9 +8,9 @@ from typing import Any
 
 import aiohttp
 
-from .errors import api_error
+from .errors import APIError, api_error
 from .realtime import RealtimeConnection
-from .types import RealtimeSessionConfig
+from .types import BrowserTicket, RealtimeSessionConfig
 
 DEFAULT_BASE_URL = "https://api.accelvoice.io"
 
@@ -96,6 +96,51 @@ class AccelvoiceClient:
         # exception carries the request, and the request carries the key. An
         # error tracker that serialises the chain would store it.
         raise refused from None
+
+    # --- Browser tickets ---
+
+    async def create_browser_ticket(
+        self,
+        *,
+        origin: str,
+        session: RealtimeSessionConfig,
+        expires_in: int | None = None,
+    ) -> BrowserTicket:
+        """Mint a one-use ticket for a browser to open one realtime session.
+
+        Call it from your server, behind your own sign-in, and give the page
+        only the ticket's ``value``. The browser opens the socket with it in
+        place of an API key, so the key never leaves the server.
+
+        A ticket is spent by the first socket that uses it, only from
+        ``origin``, and carries the whole session: the page may change only its
+        questions and messages. Mint a new ticket for each connection.
+
+        Args:
+            origin: The page's exact origin: scheme, host and port if any.
+            session: The session the browser's connection will have.
+            expires_in: Seconds the ticket stays usable, 10 to 60. The API's
+                default, 60, when left out.
+        """
+        body: dict[str, Any] = {"origin": origin, "session": session}
+        if expires_in is not None:
+            body["expires_after"] = {"anchor": "created_at", "seconds": expires_in}
+        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else None
+        async with self.session.post(
+            self.base_url + "/v1/realtime/client_secrets", json=body, headers=headers
+        ) as resp:
+            try:
+                data = await resp.json(content_type=None)
+            except ValueError:
+                data = None
+            if resp.status != 200:
+                raise api_error(resp.status, resp.headers, data, message="Ticket refused")
+        if not isinstance(data, dict) or not isinstance(data.get("value"), str):
+            raise APIError(
+                {"code": "invalid_response", "message": "The ticket response carried no value"},
+                status=resp.status,
+            )
+        return data  # type: ignore[return-value]
 
     # --- Realtime WebSocket ---
 

@@ -43,6 +43,7 @@ from .realtime import (
 )
 from .types import (
     AudioFormatConfig,
+    BrowserTicket,
     ContextMessage,
     DecisionOption,
     DecisionQuestion,
@@ -95,6 +96,7 @@ __all__ = [
     "TranscriptionDelta",
     # What a session asks for
     "AudioFormatConfig",
+    "BrowserTicket",
     "ContextMessage",
     "DecisionOption",
     "DecisionQuestion",

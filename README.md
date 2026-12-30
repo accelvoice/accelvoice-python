@@ -183,6 +183,25 @@ While audio is playing, a turn opens only after `turn_detection.interruption_dur
 (320 by default) of sustained speech, so a cough does not interrupt the
 reply. A burst that falls short arrives as `accelvoice.interruption.rejected`.
 
+## Browser tickets
+
+A browser connects to the realtime API with a one-use ticket, never with the
+API key. Mint the ticket on your server and give the page only its value:
+
+```python
+ticket = await client.create_browser_ticket(
+    origin="https://app.example.com",  # the page's exact origin
+    session=session,                    # the whole session the page will have
+    expires_in=30,                      # seconds, 10 to 60; 60 when left out
+)
+# respond with ticket["value"] only, with Cache-Control: no-store
+```
+
+A ticket opens one connection, only from its origin, and only for a short
+time; mint a new one for each connection. It carries the whole session; the
+page may change only `decisions.questions` and `decisions.messages`. The page connects with the JavaScript SDK
+(`npm install accelvoice`): `connectRealtime({ ticket })`.
+
 ## Two ways to hold a connection
 
 ```python

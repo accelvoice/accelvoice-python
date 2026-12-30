@@ -205,3 +205,16 @@ class RealtimeSessionConfig(TypedDict, total=False):
     model: Literal["accel1"]
     audio: RealtimeAudioConfig
     decisions: DecisionsConfig | None
+
+
+class BrowserTicket(TypedDict):
+    """A one-use ticket a browser opens one realtime session with.
+
+    ``value`` is the ticket itself; hand only that to the page.
+    ``expires_at`` is in Unix seconds. ``session`` is the session the ticket
+    carries, as the API will apply it.
+    """
+
+    value: str
+    expires_at: int
+    session: RealtimeSessionConfig

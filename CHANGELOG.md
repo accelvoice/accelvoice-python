@@ -6,6 +6,9 @@
   `"speech"`, the default, reads them only while someone is speaking, as
   before. `"all"` reads them on all of the audio, including music and other
   sounds between speech. It is fixed once audio starts.
+- `client.create_browser_ticket(origin=..., session=..., expires_in=...)`
+  mints a one-use ticket for a browser to open one realtime session with,
+  so the API key stays on your server.
 
 ## 1.2.0
 
