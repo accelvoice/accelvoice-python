@@ -239,6 +239,12 @@
           ],
           "default": "auto"
         },
+        "speculative": {
+          "x-internal": true,
+          "type": "boolean",
+          "default": false,
+          "description": "Probe end-of-turn early after ~96 ms of silence using read-only speculative silence."
+        },
         "interruption_duration_ms": {
           "$ref": "#/$defs/interruption_duration_ms"
         }
