@@ -10,8 +10,9 @@ What a session asks for is in :mod:`accelvoice.types`; what comes back is in
 :mod:`accelvoice.events`.
 """
 from .client import DEFAULT_BASE_URL, SDK_VERSION, AccelvoiceClient
-from .errors import APIError
+from .errors import SESSION_ENDED_CODES, APIError
 from .events import (
+    AnalysisFeatures,
     AnalysisStatus,
     AudioWindow,
     DecisionResult,
@@ -35,6 +36,8 @@ from .events import (
     TranscriptUpdated,
 )
 from .realtime import (
+    CLEAN_CLOSE_CODES,
+    DECISIONS_UPDATE_INTERVAL_S,
     MAX_APPEND_PCM_BYTES,
     PCM_BYTES_PER_SECOND,
     PCM_SAMPLE_RATE,
@@ -65,14 +68,18 @@ __all__ = [
     "__version__",
     "DEFAULT_BASE_URL",
     "SDK_VERSION",
+    "CLEAN_CLOSE_CODES",
+    "DECISIONS_UPDATE_INTERVAL_S",
     "MAX_APPEND_PCM_BYTES",
     "PCM_BYTES_PER_SECOND",
     "PCM_SAMPLE_RATE",
     "PCM_SAMPLE_RATES",
     "APIError",
+    "SESSION_ENDED_CODES",
     "AccelvoiceClient",
     "RealtimeConnection",
     # What comes back
+    "AnalysisFeatures",
     "AnalysisStatus",
     "AudioWindow",
     "DecisionResult",

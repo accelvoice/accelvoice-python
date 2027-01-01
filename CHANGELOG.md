@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- A connection that closes before the session finishes now raises
+  `ConnectionError`, instead of ending `events()` as if the session had
+  finished. Only close code 1000 (`CLEAN_CLOSE_CODES`), or any close after
+  `accelvoice.session.finished`, ends the stream quietly. A close the API
+  makes on purpose (4400-4599) still raises `APIError`.
+- The `APIError` for such a close is described by the `error` event just
+  before it, never by an older one the session had carried on past.
+- `SESSION_ENDED_CODES`, `DECISIONS_UPDATE_INTERVAL_S`, `CLEAN_CLOSE_CODES`
+  and `AnalysisFeatures` are importable from `accelvoice`.
+
 ## 1.3.0
 
 - `decisions.audio` chooses which audio the questions are read on.

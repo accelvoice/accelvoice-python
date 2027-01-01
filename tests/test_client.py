@@ -51,7 +51,8 @@ def make_mock_v1_app() -> web.Application:
             status, headers = refusals[auth]
             assert status == 429
             raise web.HTTPTooManyRequests(headers=headers)
-        if auth in ("Bearer av_live_idle", "Bearer av_live_cut"):
+        if auth in ("Bearer av_live_idle", "Bearer av_live_cut", "Bearer av_live_crash", "Bearer av_live_stale",
+                    "Bearer av_live_late"):
             return
         if auth != "Bearer av_live_test":
             raise web.HTTPUnauthorized(
@@ -101,6 +102,22 @@ def make_mock_v1_app() -> web.Application:
                 if auth == "Bearer av_live_cut":
                     await ws.close(code=4408)
                     break
+                if auth == "Bearer av_live_crash":
+                    # A server fault: the socket closes without the session finishing.
+                    await ws.close(code=1011)
+                    break
+                if auth == "Bearer av_live_stale":
+                    # A refused event the session carries on past, then a close
+                    # with no error of its own.
+                    await ws.send_json({"type": "error", "error": {
+                        "code": "invalid_request", "status": 400, "message": "An earlier refusal."}})
+                    await ws.send_json({"type": "accelvoice.decision.updated", "status": "ready"})
+                    await ws.close(code=4408)
+                    break
+            elif kind == "accelvoice.session.finish" and request.headers.get("Authorization") == "Bearer av_live_late":
+                await ws.send_json({"type": "accelvoice.session.finished", "status": "completed"})
+                await ws.close(code=1011)
+                break
             elif kind == "input_audio_buffer.append":
                 pcm = base64.b64decode(ev["audio"])
                 await ws.send_json({"type": "accelvoice.decision.updated", "status": "ready", "bytes": len(pcm)})
@@ -224,6 +241,31 @@ class AccelvoicePythonSDKTests(unittest.IsolatedAsyncioTestCase):
                     await conn.recv(timeout_s=5)
                 self.assertEqual((ctx.exception.status, ctx.exception.close_code), (408, 4408))
                 self.assertFalse(ctx.exception.retryable)
+
+    async def test_a_connection_that_drops_before_the_session_finishes_raises(self) -> None:
+        async with AccelvoiceClient("av_live_crash", base_url=self.base_url) as client:
+            async with client.connect_realtime(session=SESSION) as conn:
+                with self.assertRaises(ConnectionError) as ctx:
+                    async for _ in conn.events():
+                        pass
+                self.assertIn("1011", str(ctx.exception))
+
+    async def test_any_close_after_the_session_finished_ends_the_stream(self) -> None:
+        async with AccelvoiceClient("av_live_late", base_url=self.base_url) as client:
+            async with client.connect_realtime(session=SESSION) as conn:
+                await conn.finish_session()
+                self.assertEqual((await conn.recv(timeout_s=5))["type"], "accelvoice.session.finished")
+                self.assertIsNone(await conn.recv(timeout_s=5))
+
+    async def test_a_close_is_not_described_by_an_older_error(self) -> None:
+        async with AccelvoiceClient("av_live_stale", base_url=self.base_url) as client:
+            async with client.connect_realtime(session=SESSION) as conn:
+                with self.assertRaises(APIError) as ctx:
+                    async for _ in conn.events():
+                        pass
+                self.assertEqual((ctx.exception.code, ctx.exception.status, ctx.exception.close_code),
+                                 ("session_closed", 408, 4408))
+                self.assertNotIn("earlier", str(ctx.exception))
 
     async def test_a_refused_connection_does_not_carry_the_key(self) -> None:
         import traceback

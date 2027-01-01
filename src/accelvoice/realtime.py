@@ -31,6 +31,9 @@ MAX_APPEND_PCM_BYTES = 96_000
 # closer than that when the first was held up on the way, and the second is
 # then refused, so they are sent further apart than the API asks.
 DECISIONS_UPDATE_INTERVAL_S = 1.25
+# The close codes that end a stream cleanly. Any other close, before the
+# session has finished, is the connection failing.
+CLEAN_CLOSE_CODES = frozenset({1000})
 
 
 def _event_error(event: RealtimeServerEvent) -> APIError:
@@ -61,7 +64,10 @@ class RealtimeConnection:
         self._heartbeat = heartbeat
         self._handshake_timeout_s = handshake_timeout_s
         self._ws: aiohttp.ClientWebSocketResponse | None = None
+        # The error event that arrived last, kept only while nothing else has
+        # arrived since: a close describes itself with the error just before it.
         self._last_error: dict[str, Any] | None = None
+        self._finished = False
         self.session_created: RealtimeServerEvent | None = None
         self.session_updated: RealtimeServerEvent | None = None
         self.session_id: str | None = None
@@ -283,9 +289,13 @@ class RealtimeConnection:
         await self.send_event(payload)
 
     async def recv(self, *, timeout_s: float = 120.0) -> RealtimeServerEvent | None:
-        """The next server event, or None once the socket has closed.
+        """The next server event, or None once the stream has ended cleanly.
 
-        Raises ``TimeoutError`` if nothing arrives within ``timeout_s``. The
+        The stream ends cleanly after ``accelvoice.session.finished`` or on
+        close code 1000. Any other close raises ``ConnectionError``, and a
+        close the API made on purpose (4400-4599) raises
+        :class:`~accelvoice.APIError`. Raises ``TimeoutError`` if nothing
+        arrives within ``timeout_s``. The
         API is quiet when the caller is: a long silence is not a fault, so a
         timeout here is worth far more than the default on a session that is
         meant to idle.
@@ -301,8 +311,11 @@ class RealtimeConnection:
             raise TimeoutError(f"No realtime event within {timeout_s} s") from exc
         if msg.type == aiohttp.WSMsgType.TEXT:
             event = json.loads(msg.data)
-            if event.get("type") == "error" and isinstance(event.get("error"), dict):
-                self._last_error = event["error"]
+            kind = event.get("type")
+            body = event.get("error")
+            self._last_error = body if kind == "error" and isinstance(body, dict) else None
+            if kind == "accelvoice.session.finished":
+                self._finished = True
             return event
         if msg.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSING, aiohttp.WSMsgType.CLOSED):
             # 4400-4599: the API ended the session on purpose — an account
@@ -311,7 +324,12 @@ class RealtimeConnection:
             code = self._ws.close_code
             if code is not None and 4400 <= code < 4600:
                 raise closed_error(code, self._last_error)
-            return None
+            # A session that finished, or a clean close, is the end of the
+            # stream. Anything else (a dropped connection, a server fault)
+            # must not read as a session that ended on purpose.
+            if self._finished or code in CLEAN_CLOSE_CODES:
+                return None
+            raise ConnectionError(f"Realtime connection closed unexpectedly (close code {code})")
         if msg.type == aiohttp.WSMsgType.ERROR:
             raise ConnectionError("Realtime WebSocket error") from self._ws.exception()
         raise ConnectionError(f"Unexpected WebSocket message type: {msg.type!r}")
@@ -337,7 +355,9 @@ class RealtimeConnection:
         maximum length (``session_duration_exceeded``) or no audio for too long
         (``input_idle_timeout``) — its ``error`` event is yielded, and then an
         :class:`~accelvoice.APIError` is raised with ``close_code`` set.
-        Nothing reconnects: a new session is the caller's decision.
+        A connection that drops before the session finishes raises
+        ``ConnectionError``. Nothing reconnects: a new session is the
+        caller's decision.
         """
         while True:
             event = await self.recv(timeout_s=timeout_s)
