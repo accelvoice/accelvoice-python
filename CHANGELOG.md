@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 - A connection that closes before the session finishes now raises
   `ConnectionError`, instead of ending `events()` as if the session had
