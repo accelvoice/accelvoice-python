@@ -53,11 +53,11 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(str(told), "concurrency_limit: slow down")
         self.assertFalse(told.retryable)
 
-        # Exactly three codes are worth retrying; every other is not.
-        for code in ("rate_limit", "capacity_exceeded", "service_unavailable"):
+        # Exactly four codes are worth retrying; every other is not.
+        for code in ("rate_limit", "capacity_exceeded", "service_unavailable", "lease_expired"):
             self.assertTrue(APIError({"code": code}).retryable, code)
         for code in ("quota_exceeded", "concurrency_limit", "entitlement_expired", "account_suspended",
-                     "session_duration_exceeded", "input_idle_timeout", "lease_expired", "unauthorized"):
+                     "session_duration_exceeded", "input_idle_timeout", "unauthorized"):
             self.assertFalse(APIError({"code": code}).retryable, code)
         # The server's own word on it wins, either way.
         self.assertFalse(APIError({"code": "rate_limit", "retryable": False}).retryable)

@@ -12,11 +12,13 @@ _CODE_BY_STATUS = {
     503: "service_unavailable",
 }
 
-# Waiting can cure these, and only these. `quota_exceeded` and
-# `concurrency_limit` are 429s that waiting on its own does not cure, which is
-# why the status decides nothing. The server says so itself in `retryable`
-# when it sends a body; this list is for a refusal that carried only a code.
-_RETRYABLE_CODES = ("rate_limit", "capacity_exceeded", "service_unavailable")
+# A new session can cure these, and only these. `lease_expired` means the
+# machine serving the session was taken away, and another can serve the
+# next. `quota_exceeded` and `concurrency_limit` are 429s that waiting on its
+# own does not cure, which is why the status decides nothing. The server
+# says so itself in `retryable` when it sends a body; this list is for a
+# refusal that carried only a code.
+_RETRYABLE_CODES = ("rate_limit", "capacity_exceeded", "service_unavailable", "lease_expired")
 # The codes an open session ends with when nothing went wrong but time.
 SESSION_ENDED_CODES = frozenset({"session_duration_exceeded", "input_idle_timeout", "session_closed"})
 

@@ -9,6 +9,8 @@
   makes on purpose (4400-4599) still raises `APIError`.
 - The `APIError` for such a close is described by the `error` event just
   before it, never by an older one the session had carried on past.
+- `lease_expired` is retryable: the machine serving the session was taken
+  away, and a new session is served by another.
 - `SESSION_ENDED_CODES`, `DECISIONS_UPDATE_INTERVAL_S`, `CLEAN_CLOSE_CODES`
   and `AnalysisFeatures` are importable from `accelvoice`.
 

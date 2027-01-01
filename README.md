@@ -246,9 +246,16 @@ Nothing reconnects for you. `session_ended` is true when the session ended the
 way sessions end — by time, by silence, or closed with no reason given — so
 the call can go on in a new session.
 
-`retryable` is true only for `rate_limit`, `capacity_exceeded` and
-`service_unavailable`. A spent allowance (`quota_exceeded`) or too many open
-sessions (`concurrency_limit`) needs something other than waiting.
+A connection that drops before the session finishes — a network fault, or a
+server that stopped answering — raises the built-in `ConnectionError`. Only
+close code 1000, or any close after `accelvoice.session.finished`, ends
+`events()` quietly.
+
+`retryable` is true only for `rate_limit`, `capacity_exceeded`,
+`service_unavailable` and `lease_expired` (the machine serving the session
+was taken away; a new session is served by another). A spent allowance
+(`quota_exceeded`) or too many open sessions (`concurrency_limit`) needs
+something other than waiting.
 
 **Keep your API key on your server.** It is an account credential; do not
 ship it in a browser or a mobile app.
