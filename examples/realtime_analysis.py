@@ -2,7 +2,7 @@
 
 Usage:
     export ACCELVOICE_API_KEY="av_live_..."
-    python examples/realtime_analysis.py sample_24k.wav
+    python examples/realtime_analysis.py call.wav
 """
 from __future__ import annotations
 
